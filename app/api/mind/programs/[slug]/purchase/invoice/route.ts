@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { z } from "zod";
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/queries";
 import { programPurchase } from "@/lib/db/schema";
@@ -16,6 +17,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   const session = await auth();
   if (!session?.user?.id) return Response.json({ error: "unauthorized" }, { status: 401 });
   if (!isQpayConfigured()) return Response.json({ error: "QPay тохируулагдаагүй байна." }, { status: 503 });
+  const body = z.object({ expectedPrice: z.number().int().min(0).optional() }).safeParse(await request.json().catch(() => ({})));
+  if (!body.success) return Response.json({ error: "Үнийн мэдээллийг шалгана уу." }, { status: 400 });
+  const { expectedPrice } = body.data;
   const { slug } = await params;
   const program = await getPublishedProgramBySlug(slug);
   if (!program || program.renderer !== "BUILDER") return Response.json({ error: "program_not_found" }, { status: 404 });
@@ -25,6 +29,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   const claim = await db.transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`program-purchase:${session.user.id}:${program.id}`}, 0))`);
     let [purchase] = await tx.select().from(programPurchase).where(and(eq(programPurchase.programId, program.id), eq(programPurchase.buyerId, session.user.id))).limit(1);
+    if (purchase?.status !== "PAID" && expectedPrice !== undefined && expectedPrice !== (purchase?.amount ?? program.price)) {
+      return { purchase, claimed: false, priceChanged: true };
+    }
     if (!purchase) {
       [purchase] = await tx.insert(programPurchase).values({ programId: program.id, buyerId: session.user.id,
         amount: program.price, senderInvoiceNo: `PRG${randomUUID().replaceAll("-", "")}`, status: "PENDING" }).returning();
@@ -34,6 +41,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
       .where(and(eq(programPurchase.id, purchase.id), eq(programPurchase.status, "PENDING"))).returning();
     return { purchase, claimed: !!claimed };
   });
+  if (claim.priceChanged) return Response.json({ error: "Үнэ шинэчлэгдсэн байна. Хуудсаа шинэчилж үнийг шалгана уу." }, { status: 409 });
   const purchase = claim.purchase;
   if (!purchase) return Response.json({ error: "purchase_not_created" }, { status: 500 });
   if (purchase.status === "PAID") return Response.json({ paid: true, purchaseId: purchase.id });

@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { auth } from "@/app/(auth)/auth";
 import { AppShell } from "@/components/mind/app-shell";
 import { CatalogLibrary } from "@/components/mind/catalog-library";
-import { CONTENT_AUDIENCES, PACKAGE_AUDIENCES } from "@/lib/content-audiences";
+import { CONTENT_AUDIENCES, PACKAGE_AUDIENCES, PACKAGE_TOPICS } from "@/lib/content-audiences";
 import { PROFESSIONAL_TAXONOMY } from "@/lib/taxonomy";
 import {
   getCategoryContent,
@@ -37,24 +37,28 @@ export default async function ExplorePage({
     subject = scalar("subject"),
     age = scalar("age"),
     kind = scalar("kind"),
-    packageAudience = scalar("package");
+    requestedPackage = scalar("package"),
+    requestedTopic = scalar("topic");
   const direction = PROFESSIONAL_TAXONOMY.find((item) => item.code === code);
+  const packageAudience = PACKAGE_AUDIENCES.find(value => value === requestedPackage);
+  const topics = packageAudience ? PACKAGE_TOPICS[packageAudience] : [];
+  const packageTopic = topics.includes(requestedTopic) ? requestedTopic : "";
   if (
     (code && !direction) ||
     (subject &&
       !direction?.subcategories.some((item) => item.code === subject)) ||
     (age && !ages.some(([value]) => value === age)) ||
     (kind && !kinds.some(([value]) => value === kind)) ||
-    (packageAudience &&
-      !PACKAGE_AUDIENCES.some((value) => value === packageAudience))
+    (requestedPackage && !packageAudience)
   )
     notFound();
-  const groups = direction
+  const groups = direction || packageAudience
     ? await getCategoryContent({
         categoryCode: code,
         subcategoryCode: subject,
         audience: age,
         packageAudience,
+        packageTopic,
         kind,
         userId: session.user.id,
       })
@@ -71,6 +75,7 @@ export default async function ExplorePage({
   );
   const field =
     "min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm";
+  const filterKey = [code, subject, age, kind, packageAudience, packageTopic].join(":");
   return (
     <AppShell title="Экосистем" width="5xl">
       <nav
@@ -88,15 +93,31 @@ export default async function ExplorePage({
           </Link>
         ))}
       </nav>
-      {direction ? (
+      <nav aria-label="Багцууд" className="mb-6 flex flex-wrap gap-2">
+        {PACKAGE_AUDIENCES.map(value => (
+          <Link
+            key={value}
+            href={`/mind/explore?package=${value}`}
+            aria-current={!code && packageAudience === value ? "page" : undefined}
+            className={`rounded-xl border px-4 py-3 text-sm font-semibold ${packageAudience === value ? "border-blue-400 bg-blue-50 text-blue-900" : "border-slate-200 bg-white text-slate-700 hover:bg-sky-50"}`}
+          >
+            {CONTENT_AUDIENCES[value]}
+          </Link>
+        ))}
+      </nav>
+      {direction || packageAudience ? (
         <>
-          <h2 className="mb-4 font-semibold text-lg">{direction.name}</h2>
+          <h2 className="mb-4 font-semibold text-lg">
+            {direction?.name ?? (packageAudience && CONTENT_AUDIENCES[packageAudience])}
+          </h2>
           <form
+            key={filterKey}
             action="/mind/explore"
-            className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-5"
+            aria-label={direction ? "Чиглэлийн шүүлтүүр" : "Багцын шүүлтүүр"}
+            className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
           >
             <input type="hidden" name="direction" value={code} />
-            <label className="space-y-1 text-sm">
+            {direction && <label className="space-y-1 text-sm">
               <span>Дэд ангилал</span>
               <select
                 aria-label="Дэд ангилал"
@@ -111,7 +132,7 @@ export default async function ExplorePage({
                   </option>
                 ))}
               </select>
-            </label>
+            </label>}
             <label className="space-y-1 text-sm">
               <span>Насны бүлэг</span>
               <select
@@ -151,8 +172,9 @@ export default async function ExplorePage({
                 name="package"
                 defaultValue={packageAudience}
                 className={field}
+                required={!direction}
               >
-                <option value="">Бүх багц</option>
+                {direction && <option value="">Бүх багц</option>}
                 {PACKAGE_AUDIENCES.map((value) => (
                   <option key={value} value={value}>
                     {CONTENT_AUDIENCES[value]}
@@ -160,6 +182,13 @@ export default async function ExplorePage({
                 ))}
               </select>
             </label>
+            {topics.length > 0 && <label className="space-y-1 text-sm">
+              <span>Багцын хэрэгцээ</span>
+              <select aria-label="Багцын хэрэгцээ" name="topic" defaultValue={packageTopic} className={field}>
+                <option value="">Бүх хэрэгцээ</option>
+                {topics.map(value => <option key={value} value={value}>{value}</option>)}
+              </select>
+            </label>}
             <button
               type="submit"
               className="min-h-11 self-end rounded-xl bg-blue-700 px-4 py-3 font-semibold text-sm text-white"
@@ -168,15 +197,14 @@ export default async function ExplorePage({
             </button>
           </form>
           <CatalogLibrary
-            key={[code, subject, age, kind, packageAudience].join(":")}
+            key={filterKey}
             items={items}
-            emptyText="Таны сонгосон чиглэл, насанд тохирох нийтэлсэн контент одоогоор алга байна."
+            emptyText="Сонгосон шүүлтүүрт тохирох нийтэлсэн контент одоогоор алга байна."
           />
         </>
       ) : (
         <p className="rounded-2xl bg-sky-50 p-5 text-slate-700 text-sm leading-6">
-          Чиглэлээ сонгож сургалт, хөтөлбөр, сэтгэлийн боловсролын агуулгыг дэд
-          ангилал, нас болон багцаар шүүн үзээрэй.
+          Чиглэл эсвэл багц сонгож сургалт, хөтөлбөр, сэтгэлийн боловсролын агуулгыг үзээрэй.
         </p>
       )}
     </AppShell>

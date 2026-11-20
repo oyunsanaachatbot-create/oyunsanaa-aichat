@@ -1,3 +1,4 @@
+import { programPromotionSchema } from "./promotion";
 import { isQuestionAnswered, validChoiceAnswer, scoredOptionIds } from "./question-interactions";
 import { CONTENT_AUDIENCE_CODES } from "../content-audiences";
 import { evaluateProfile } from "./profile-results";
@@ -383,6 +384,7 @@ export const programDefinitionSchema = z
     estimatedMinutes: z.number().int().min(1).max(10_000).optional(),
     disclaimer: z.string().trim().max(4000).optional(),
     certificate: z.object({ enabled: z.boolean(), title: z.string().trim().min(1).max(240).optional() }).optional(),
+    promotion: programPromotionSchema.optional(),
     targetAudiences: z.array(z.enum(CONTENT_AUDIENCE_CODES)).max(9).optional(),
     audienceTopics: z.record(z.string().max(30), z.string().max(300)).optional(),
     taxonomy: optionalTaxonomyAssignmentSchema.optional(),

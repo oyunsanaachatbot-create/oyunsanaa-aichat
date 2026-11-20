@@ -23,10 +23,12 @@ export function ProgramPurchaseCard({
   title,
   slug,
   price,
+  regularPrice,
 }: {
   title: string;
   slug: string;
   price: number;
+  regularPrice?: number;
 }) {
   const [invoice, setInvoice] = useState<Invoice | null>(null);
   const [busy, setBusy] = useState(false);
@@ -78,7 +80,7 @@ export function ProgramPurchaseCard({
     try {
       const response = await fetch(
         `/api/mind/programs/${encodeURIComponent(slug)}/purchase/invoice`,
-        { method: "POST" }
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ expectedPrice: price }) }
       );
       const result = (await response.json()) as Invoice & {
         paid?: boolean;
@@ -121,6 +123,7 @@ export function ProgramPurchaseCard({
       <div className="p-6 text-center sm:p-7">
         <p className="font-extrabold text-3xl text-slate-900">
           {new Intl.NumberFormat("mn-MN").format(price)}{" "}
+          {regularPrice && <s className="mr-2 text-sm text-slate-600">{regularPrice.toLocaleString("mn-MN")} ₮</s>}
           <span className="text-[#1F6FB2] text-xl">₮</span>
         </p>
         <div className="mx-auto mt-4 grid max-w-sm gap-2 text-left text-slate-600 text-sm sm:grid-cols-3 sm:text-xs">

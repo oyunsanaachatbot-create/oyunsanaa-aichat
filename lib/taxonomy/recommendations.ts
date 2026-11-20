@@ -1,3 +1,4 @@
+import { programSalePrice, publishedProgramPrice } from "@/lib/programs/promotion";
 import { getEducationCategory } from "@/lib/content/education-categories";
 import "server-only";
 
@@ -51,13 +52,13 @@ export type RecommendationGroup = {
   items: RecommendationItem[];
 };
 
-type CatalogRow = RecommendationItem & { contentType: string | null; sourceType: string };
+type CatalogRow = RecommendationItem & { contentType: string | null; sourceType: string; promotion: unknown; publishedPrice: unknown };
 
 function groupContentItems(rows: CatalogRow[]) {
-  const classified = rows.map(({ contentType, sourceType, ...item }) => {
+  const classified = rows.map(({ contentType, sourceType, promotion, publishedPrice, ...item }) => {
     // The runner defaults older definitions without contentType to PROGRAM.
     const type = item.programId ? contentType ?? "PROGRAM" : sourceType === "EMOTIONAL_EDUCATION" ? sourceType : item.kind;
-    return { ...item, kind: type === "EMOTIONAL_EDUCATION" ? "TEST" : type };
+    return { ...item, price: programSalePrice(publishedProgramPrice(item.price, publishedPrice), promotion), kind: type === "EMOTIONAL_EDUCATION" ? "TEST" : type };
   });
   return CONTENT_KIND_ORDER.flatMap((kind) => {
     const items = classified.filter((item): item is RecommendationItem => item.kind === kind);
@@ -74,6 +75,7 @@ export async function getCategoryContent({
   subcategoryCode = "",
   audience = "",
   packageAudience = "",
+  packageTopic = "",
   kind = "",
 }: {
   categoryCode: string;
@@ -81,10 +83,11 @@ export async function getCategoryContent({
   subcategoryCode?: string;
   audience?: string;
   packageAudience?: string;
+  packageTopic?: string;
   kind?: string;
 }): Promise<RecommendationGroup[]> {
   const db = getSql();
-  if (!db) return [];
+  if (!db || (!categoryCode && !packageAudience)) return [];
   const section = getEducationCategory(categoryCode);
   const categoryCodes = section ? [section.code, ...section.legacyCodes] : [categoryCode];
 
@@ -100,7 +103,7 @@ export async function getCategoryContent({
       program.id AS "programId",
       COALESCE(NULLIF(published.definition->>'coverImageUrl', ''),
         NULLIF(published.definition->>'imageUrl', '')) AS "imageUrl",
-      COALESCE(program.price, 0)::int AS price,
+      COALESCE(program.price, 0)::int AS price, published.definition->'promotion' AS promotion, published.definition->'publishedPrice' AS "publishedPrice",
       EXISTS (
         SELECT 1 FROM "ContentUsage" usage
         WHERE usage."contentItemId" = item.id AND usage."userId" = ${userId}
@@ -122,7 +125,8 @@ export async function getCategoryContent({
       AND (${audience} = '' OR published.definition->'targetAudiences' ? ${audience}
         OR published.definition->'targetAudiences' ? 'ALL_AGES')
       AND (${packageAudience} = '' OR published.definition->'targetAudiences' ? ${packageAudience})
-      AND item."categoryCode" = ANY(ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify(categoryCodes)}::text::jsonb)))
+      AND (${packageTopic} = '' OR published.definition->'audienceTopics'->>${packageAudience}::text = ${packageTopic})
+      AND (${categoryCode} = '' OR item."categoryCode" = ANY(ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify(categoryCodes)}::text::jsonb))))
     ORDER BY item."createdAt" ASC, item.id ASC
     LIMIT 500
   `;
@@ -166,7 +170,7 @@ export async function getContentRecommendations({
       item.href,
       program.id AS "programId",
       COALESCE(NULLIF(published.definition->>'coverImageUrl', ''), NULLIF(published.definition->>'imageUrl', '')) AS "imageUrl",
-      COALESCE(program.price, 0)::int AS price,
+      COALESCE(program.price, 0)::int AS price, published.definition->'promotion' AS promotion, published.definition->'publishedPrice' AS "publishedPrice",
       EXISTS (
         SELECT 1 FROM "ContentUsage" usage
         WHERE usage."contentItemId" = item.id AND usage."userId" = ${userId}

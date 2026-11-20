@@ -1,3 +1,4 @@
+import { programSalePrice, publishedProgramPrice } from "@/lib/programs/promotion";
 import { canonicalDailyResponses, ProgramRunConflictError } from "@/lib/programs/run-persistence";
 import "server-only";
 
@@ -154,6 +155,7 @@ export type PublishedProgram = {
   legacyKey: string | null;
   sortOrder: number;
   price: number;
+  regularPrice?: number;
   audience: "INDIVIDUAL" | "ORGANIZATION";
   organizationRoles: string[];
   organizationDurationMonths: number | null;
@@ -177,7 +179,12 @@ function toPublishedProgram(row: {
   definition: unknown;
 }): PublishedProgram | null {
   const parsed = programDefinitionSchema.safeParse(row.definition);
-  return parsed.success ? { ...row, definition: parsed.data } : null;
+  if (!parsed.success) return null;
+  const definition = row.definition as Record<string, unknown>;
+  const basePrice = publishedProgramPrice(row.price, definition.publishedPrice);
+  const price = row.audience === "INDIVIDUAL"
+    ? programSalePrice(basePrice, parsed.data.promotion) : basePrice;
+  return { ...row, definition: parsed.data, price, ...(price < basePrice ? { regularPrice: basePrice } : {}) };
 }
 
 export async function getPublishedPrograms(
@@ -274,6 +281,7 @@ export async function getPublishedProgramBySlug(slug: string) {
       )
     )
     .where(and(eq(program.slug, slug), eq(program.status, "PUBLISHED")))
+    .orderBy(desc(programVersion.version))
     .limit(1);
 
   return row ? toPublishedProgram(row) : null;
@@ -299,6 +307,8 @@ export async function getProgramIdentityBySlug(slug: string) {
       renderer: program.renderer,
       status: program.status,
       price: program.price,
+      publishedPrice: sql<unknown>`(SELECT pv.definition->'publishedPrice' FROM "ProgramVersion" pv
+        WHERE pv."programId"="Program".id AND pv.status='PUBLISHED' ORDER BY pv.version DESC LIMIT 1)`,
       audience: program.audience,
       organizationRoles: program.organizationRoles,
       organizationDurationMonths: program.organizationDurationMonths,
@@ -306,7 +316,9 @@ export async function getProgramIdentityBySlug(slug: string) {
     .from(program)
     .where(eq(program.slug, slug))
     .limit(1);
-  return row ?? null;
+  if (!row) return null;
+  const { publishedPrice, ...identity } = row;
+  return { ...identity, price: publishedProgramPrice(row.price, publishedPrice) };
 }
 
 export async function getActiveIndividualProgramIds(userId: string) {

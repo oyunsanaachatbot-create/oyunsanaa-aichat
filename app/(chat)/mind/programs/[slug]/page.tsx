@@ -62,7 +62,7 @@ export default async function ProgramPage({
   if (program.audience === "INDIVIDUAL" && program.price > 0 && purchase?.status !== "PAID") {
     return (
       <AppShell backHref={learningSections[program.definition.contentType].href} subtitle={program.definition.summary} title={program.definition.title} width="4xl">
-        <ProgramPurchaseCard title={learningSections[program.definition.contentType].title} slug={slug} price={program.price} />
+        <ProgramPurchaseCard title={learningSections[program.definition.contentType].title} slug={slug} price={purchase?.amount ?? program.price} regularPrice={purchase ? undefined : program.regularPrice} />
       </AppShell>
     );
   }
