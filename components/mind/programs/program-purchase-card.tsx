@@ -20,9 +20,11 @@ type Invoice = {
 };
 
 export function ProgramPurchaseCard({
+  title,
   slug,
   price,
 }: {
+  title: string;
   slug: string;
   price: number;
 }) {
@@ -110,10 +112,10 @@ export function ProgramPurchaseCard({
           ОНЦГОЙ АГУУЛГА
         </p>
         <h2 className="relative mt-1 font-extrabold text-2xl tracking-tight">
-          Төлбөртэй сургалт
+          {title} · Төлбөртэй
         </h2>
         <p className="relative mt-2 text-blue-100 text-sm">
-          Нэг удаа төлөөд сургалтаа lifetime эрхээр үзээрэй.
+          Нэг удаа төлөөд энэ агуулгыг хугацаагүй ашиглана.
         </p>
       </div>
       <div className="p-6 text-center sm:p-7">

@@ -175,9 +175,9 @@ export function EmotionalAssessmentRunner({
     try {
       await persistRun({ mode: "COMPLETE", runId: initialData.run.id, currentSectionId: section?.id ?? root?.id ?? "", responses, assignmentRecipientId });
       setCompleted(true);
-      toast({ type: "success", description: "Хөтөлбөр амжилттай дууслаа." });
+      toast({ type: "success", description: "Үнэлгээ амжилттай дууслаа." });
     } catch {
-      toast({ type: "error", description: "Хөтөлбөрийг дуусгаж чадсангүй." });
+      toast({ type: "error", description: "Үнэлгээг дуусгаж чадсангүй." });
     } finally {
       setSaving(false);
     }

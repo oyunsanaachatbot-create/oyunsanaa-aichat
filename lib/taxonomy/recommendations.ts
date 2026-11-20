@@ -51,16 +51,23 @@ export type RecommendationGroup = {
   items: RecommendationItem[];
 };
 
-function groupContentItems(rows: RecommendationItem[]) {
+type CatalogRow = RecommendationItem & { contentType: string | null; sourceType: string };
+
+function groupContentItems(rows: CatalogRow[]) {
+  const classified = rows.map(({ contentType, sourceType, ...item }) => {
+    // The runner defaults older definitions without contentType to PROGRAM.
+    const type = item.programId ? contentType ?? "PROGRAM" : sourceType === "EMOTIONAL_EDUCATION" ? sourceType : item.kind;
+    return { ...item, kind: type === "EMOTIONAL_EDUCATION" ? "TEST" : type };
+  });
   return CONTENT_KIND_ORDER.flatMap((kind) => {
-    const items = rows.filter((item) => item.kind === kind);
+    const items = classified.filter((item): item is RecommendationItem => item.kind === kind);
+    const label = kind === "TEST" && items.every(item => item.programId) ? "Сэтгэлийн боловсрол" : CONTENT_KIND_LABELS[kind];
     return items.length > 0
-      ? [{ kind, label: CONTENT_KIND_LABELS[kind], items }]
+      ? [{ kind, label, items }]
       : [];
   });
 }
 
-/** The existing platform publisher supplies all published content kinds for this direction. */
 export async function getCategoryContent({
   categoryCode,
   userId,
@@ -81,12 +88,12 @@ export async function getCategoryContent({
   const section = getEducationCategory(categoryCode);
   const categoryCodes = section ? [section.code, ...section.legacyCodes] : [categoryCode];
 
-  const rows = await db<RecommendationItem[]>`
+  const rows = await db<CatalogRow[]>`
     SELECT
       item.id,
       item."externalKey",
       item."sourceApp",
-      item.kind,
+      item.kind, item."sourceType", published.definition->>'contentType' AS "contentType",
       item.title,
       item.summary,
       item.href,
@@ -100,7 +107,7 @@ export async function getCategoryContent({
       ) AS used
     FROM "ContentCatalogItem" item
     JOIN "Program" program ON program."catalogItemId" = item.id
-    LEFT JOIN LATERAL (
+    JOIN LATERAL (
       SELECT version.definition
       FROM "ProgramVersion" version
       WHERE version."programId" = program.id AND version.status = 'PUBLISHED'
@@ -111,7 +118,7 @@ export async function getCategoryContent({
       AND program.status = 'PUBLISHED'
       AND program.audience = 'INDIVIDUAL'
       AND (${subcategoryCode} = '' OR item."subcategoryCode" = ${subcategoryCode})
-      AND (${kind} = '' OR item.kind = ${kind})
+      AND (${kind} = '' OR COALESCE(published.definition->>'contentType', 'PROGRAM') = ${kind === "TEST" ? "EMOTIONAL_EDUCATION" : kind})
       AND (${audience} = '' OR published.definition->'targetAudiences' ? ${audience}
         OR published.definition->'targetAudiences' ? 'ALL_AGES')
       AND (${packageAudience} = '' OR published.definition->'targetAudiences' ? ${packageAudience})
@@ -148,19 +155,17 @@ export async function getContentRecommendations({
   const db = getSql();
   if (!db) return { taxonomy: resolvedTaxonomy, groups: [] };
 
-  const rows = await db<RecommendationItem[]>`
+  const rows = await db<CatalogRow[]>`
     SELECT
       item.id,
       item."externalKey",
       item."sourceApp",
-      item.kind,
+      item.kind, item."sourceType", published.definition->>'contentType' AS "contentType",
       item.title,
       item.summary,
       item.href,
       program.id AS "programId",
-      (SELECT COALESCE(NULLIF(version.definition->>'coverImageUrl', ''), NULLIF(version.definition->>'imageUrl', ''))
-       FROM "ProgramVersion" version WHERE version."programId" = program.id AND version.status = 'PUBLISHED'
-       ORDER BY version.version DESC LIMIT 1) AS "imageUrl",
+      COALESCE(NULLIF(published.definition->>'coverImageUrl', ''), NULLIF(published.definition->>'imageUrl', '')) AS "imageUrl",
       COALESCE(program.price, 0)::int AS price,
       EXISTS (
         SELECT 1 FROM "ContentUsage" usage
@@ -168,8 +173,13 @@ export async function getContentRecommendations({
       ) AS used
     FROM "ContentCatalogItem" item
     LEFT JOIN "Program" program ON program."catalogItemId" = item.id
+    LEFT JOIN LATERAL (
+      SELECT version.definition FROM "ProgramVersion" version
+      WHERE version."programId" = program.id AND version.status = 'PUBLISHED'
+      ORDER BY version.version DESC LIMIT 1
+    ) published ON true
     WHERE item.status = 'ACTIVE'
-      AND (program.id IS NULL OR (program.status = 'PUBLISHED' AND program.audience = 'INDIVIDUAL'))
+      AND (program.id IS NULL OR (program.status = 'PUBLISHED' AND program.audience = 'INDIVIDUAL' AND published.definition IS NOT NULL))
       AND (${excludeExternalKey ?? null}::text IS NULL OR item."externalKey" <> ${excludeExternalKey ?? null})
       AND (
         item."primaryTagKey" = ANY(ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify(keys)}::text::jsonb)))

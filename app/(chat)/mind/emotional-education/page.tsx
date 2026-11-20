@@ -1,3 +1,4 @@
+import { archiveHref } from "@/lib/programs/navigation";
 import { ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { AppCard, AppShell } from "@/components/mind/app-shell";
@@ -9,7 +10,10 @@ export default function EmotionalEducationPage() {
   return (
     <AppShell backHref="/" title="Сэтгэлийн боловсрол" width="4xl">
       <AppCard>
-        <h2 className="mb-5 font-semibold text-lg text-slate-900">Өөрт ойр сэдвээ сонгоно уу</h2>
+        <div className="mb-5 flex items-center justify-between gap-3">
+          <h2 className="font-semibold text-lg text-slate-900">Өөрт ойр сэдвээ сонгоно уу</h2>
+          <Link href={archiveHref("EMOTIONAL_EDUCATION")} className="text-sm font-semibold text-[#1F6FB2]">Архив</Link>
+        </div>
 
         <details className="group mb-4 rounded-xl border border-blue-100 bg-blue-50/50 p-3 sm:p-4">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-3 font-semibold text-[#1F6FB2] text-sm">
@@ -29,8 +33,7 @@ export default function EmotionalEducationPage() {
             </p>
             <p>
               Доорх {EDUCATION_CATEGORIES.length} сэдвээс сонгоход тухайн
-              сэдэвтэй холбоотой хөтөлбөр, сургалт, тест, судалгаа болон
-              нийтлэлийг нэг дор санал болгоно.
+              сэдвийн сэтгэлийн боловсролын үнэлгээнүүдийг үзэж, бөглөх боломжтой.
             </p>
           </div>
         </details>

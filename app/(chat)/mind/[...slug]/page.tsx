@@ -2,7 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { PROFESSIONAL_TAXONOMY } from "@/lib/taxonomy";
 
 const aliases: Record<string, string> = {
-  "programs/completed": "/mind/programs/archive",
+  "programs/completed": "/mind/programs/archive?type=PROGRAM",
   "programs/progress": "/mind/programs/active",
   psychology: "/mind/explore?direction=p1",
   finance: "/mind/explore?direction=p3",

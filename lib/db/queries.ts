@@ -665,7 +665,7 @@ export async function completeProgramRun({
     : null;
 }
 
-export async function getCompletedProgramRuns(userId: string) {
+export async function getCompletedProgramRuns(userId: string, contentType?: ProgramDefinition["contentType"]) {
   const rows = await db
     .select({
       run: programRun,
@@ -679,7 +679,8 @@ export async function getCompletedProgramRuns(userId: string) {
     .innerJoin(program, eq(program.id, programRun.programId))
     .innerJoin(programVersion, eq(programVersion.id, programRun.programVersionId))
     .where(
-      and(eq(programRun.userId, userId), eq(programRun.status, "COMPLETED"), eq(program.audience, "INDIVIDUAL"), eq(program.status, "PUBLISHED"))
+      and(eq(programRun.userId, userId), eq(programRun.status, "COMPLETED"), eq(program.audience, "INDIVIDUAL"), eq(program.status, "PUBLISHED"),
+        contentType ? sql`COALESCE(${programVersion.definition}->>'contentType', 'PROGRAM') = ${contentType}` : undefined)
     )
     .orderBy(desc(programRun.completedAt))
     .limit(100);

@@ -29,7 +29,12 @@ export async function buildUserMemoryContext(
 
   const blocks = await Promise.all(
     sections.map(async (section) => {
-      if (section === "programs") {
+      if (section === "programs" || section === "education" || section === "training") {
+        const [contentType, label] = {
+          programs: ["PROGRAM", "ХӨТӨЛБӨРҮҮД"],
+          education: ["EMOTIONAL_EDUCATION", "СЭТГЭЛИЙН БОЛОВСРОЛ"],
+          training: ["TRAINING", "СУРГАЛТ"],
+        }[section];
         const rows = await safely(
           async () => [
             ...(await sql<
@@ -41,13 +46,15 @@ export async function buildUserMemoryContext(
             JOIN "Program" p ON p.id = r."programId"
             JOIN "ProgramVersion" v ON v.id = r."programVersionId"
             WHERE r."userId" = ${userId}::uuid
+              AND (COALESCE(v.definition->>'contentType', 'PROGRAM') = ${contentType}
+                OR (${contentType} = 'PROGRAM' AND v.definition->>'contentType' = 'ORGANIZATION_PROGRAM'))
             ORDER BY r."updatedAt" DESC
             LIMIT 5
             `),
           ],
           []
         );
-        return `[ХӨТӨЛБӨРҮҮД]\n${rows.length ? rows.map((r) => `- ${r.title}: ${r.status}`).join("\n") : "- Хадгалсан явц одоогоор алга."}`;
+        return `[${label}]\n${rows.length ? rows.map((r) => `- ${r.title}: ${r.status}`).join("\n") : "- Хадгалсан явц одоогоор алга."}`;
       }
 
       if (section === "tests") {

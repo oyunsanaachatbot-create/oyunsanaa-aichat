@@ -13,7 +13,7 @@ export default async function EducationCategoryPage({ params }: { params: Promis
   const category = getEducationCategory(code);
   if (!category) notFound();
   if (category.code !== code) redirect(`/mind/emotional-education/${category.code}`);
-  const groups = await getCategoryContent({ categoryCode: category.code, userId: session.user.id });
+  const groups = await getCategoryContent({ categoryCode: category.code, kind: "TEST", userId: session.user.id });
   const items = groups.flatMap(group => group.items.map(item => ({
     ...item, href: resolveRecommendationHref(item), kindLabel: group.label,
     price: item.programId ? item.price : undefined,
@@ -25,6 +25,6 @@ export default async function EducationCategoryPage({ params }: { params: Promis
       <h2 className="max-w-xl text-xl font-bold leading-snug text-[#234c68] sm:text-2xl">{category.question}</h2>
       <div className="mt-4 flex flex-wrap gap-3 text-xs text-[#6b8395]"><span>{items.length} агуулга</span><span>·</span><span>{items.filter(item => item.used).length} ашигласан</span></div>
     </div>
-    <CatalogLibrary items={items}/>
+    <CatalogLibrary key={category.code} items={items} emptyText="Энэ сэдвээр нийтлэгдсэн үнэлгээ одоогоор алга байна."/>
   </AppShell>;
 }

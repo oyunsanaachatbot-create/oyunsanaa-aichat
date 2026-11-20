@@ -1,5 +1,6 @@
 "use client";
 
+import { archiveHref, learningSections } from "@/lib/programs/navigation";
 import { programCompletionPercent } from "@/lib/programs/question-interactions";
 
 import { QuestionField } from "./question-input";
@@ -544,7 +545,7 @@ export function SectionContent({
   );
 }
 
-export function ProgramRunner({ slug, assignmentRecipientId }: { slug: string; assignmentRecipientId?: string }) {
+export function ProgramRunner({ slug, programId, listHref, assignmentRecipientId }: { slug: string; programId: string; listHref: string; assignmentRecipientId?: string }) {
   const router = useRouter();
   const [data, setData] = useState<RunPayload | null>(null);
   const [responses, setResponses] = useState<ProgramResponses>({});
@@ -641,7 +642,7 @@ export function ProgramRunner({ slug, assignmentRecipientId }: { slug: string; a
   if (loadingError) {
     return (
       <div className="rounded-2xl border border-red-100 bg-red-50 p-5 text-red-700 text-sm">
-        Хөтөлбөрийг ачаалж чадсангүй. Хуудсаа дахин ачаална уу.
+        Контентыг ачаалж чадсангүй. Хуудсаа дахин ачаална уу.
       </div>
     );
   }
@@ -658,6 +659,7 @@ export function ProgramRunner({ slug, assignmentRecipientId }: { slug: string; a
   }
 
   const definition = data.definition;
+  const title = learningSections[definition.contentType].title;
   const completionPercent = programCompletionPercent(definition, responses, completed);
   const resultScore = scoreProgram(definition, responses);
   const resultSection = definition.sections.find(
@@ -716,7 +718,7 @@ export function ProgramRunner({ slug, assignmentRecipientId }: { slug: string; a
     if (missing.length > 0) {
       toast({
         type: "error",
-        description: "Хөтөлбөрийн шаардлагатай бүх хэсгийг бөглөнө үү.",
+        description: "Шаардлагатай бүх хэсгийг бөглөнө үү.",
       });
       return;
     }
@@ -724,9 +726,9 @@ export function ProgramRunner({ slug, assignmentRecipientId }: { slug: string; a
     try {
       await persistRun({ mode: "COMPLETE", runId: data.run.id, currentSectionId: currentSection.id, responses, assignmentRecipientId });
       setCompleted(true);
-      toast({ type: "success", description: "Хөтөлбөр амжилттай дууслаа." });
+      toast({ type: "success", description: `${title} амжилттай дууслаа.` });
     } catch {
-      toast({ type: "error", description: "Хөтөлбөрийг дуусгаж чадсангүй." });
+      toast({ type: "error", description: "Дуусгасан төлөвийг хадгалж чадсангүй." });
     } finally {
       setSaving(false);
     }
@@ -744,7 +746,7 @@ export function ProgramRunner({ slug, assignmentRecipientId }: { slug: string; a
         title={currentSection.title}
       />
 
-      <nav aria-label="Хөтөлбөрийн явц" className="mb-6">
+      <nav aria-label="Дуусалтын явц" className="mb-6">
         <div className="mb-2 flex items-center justify-between text-slate-500 text-xs">
           <span>
             Хичээл {sectionIndex + 1} / {definition.sections.length} · {completed ? "Дууссан" : "Үргэлжилж байна"}
@@ -772,15 +774,15 @@ export function ProgramRunner({ slug, assignmentRecipientId }: { slug: string; a
         <div className="space-y-4">
           <div className="rounded-2xl border border-emerald-100 bg-emerald-50 p-6 text-center">
             <Check className="mx-auto size-10 text-emerald-600" />
-            <h2 className="mt-3 font-bold text-lg">Хөтөлбөр дууслаа</h2>
+            <h2 className="mt-3 font-bold text-lg">{title} дууслаа</h2>
             <p className="mt-1 text-slate-600 text-sm">
               Таны үр дүн архивт хадгалагдлаа.
             </p>
             <Link
               className="mt-4 inline-flex rounded-xl bg-emerald-600 px-4 py-2 font-semibold text-sm text-white"
-              href="/mind/programs/archive"
+              href={listHref === "/mind/organization" ? listHref : archiveHref(definition.contentType)}
             >
-              Архив харах
+              {listHref === "/mind/organization" ? "Байгууллага руу буцах" : "Архив харах"}
             </Link>
           </div>
           {resultSection && (
@@ -800,7 +802,7 @@ export function ProgramRunner({ slug, assignmentRecipientId }: { slug: string; a
           )}
           {resultTaxonomy && (
             <AutomaticContentRecommendations
-              excludeExternalKey={`program:${slug}`}
+              excludeExternalKey={`program:${programId}`}
               taxonomy={resultTaxonomy}
             />
           )}
@@ -810,7 +812,7 @@ export function ProgramRunner({ slug, assignmentRecipientId }: { slug: string; a
         <>
           <SectionContent
             definition={definition}
-            excludeExternalKey={`program:${slug}`}
+            excludeExternalKey={`program:${programId}`}
             responses={responses}
             sectionIndex={sectionIndex}
             setResponse={(key, value) => setResponses((current) => {
@@ -847,7 +849,7 @@ export function ProgramRunner({ slug, assignmentRecipientId }: { slug: string; a
                 type="button"
               >
                 {saving && <Loader2 className="size-4 animate-spin" />}
-                Хөтөлбөр дуусгах
+                {title} дуусгах
               </button>
             ) : (
               <button
@@ -878,7 +880,7 @@ export function ProgramRunner({ slug, assignmentRecipientId }: { slug: string; a
             <button
               aria-label="Хаах"
               className="absolute top-4 right-4 grid size-9 place-items-center rounded-full text-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
-              onClick={() => router.push("/mind/programs/active")}
+              onClick={() => router.push(listHref)}
               type="button"
             >
               ×

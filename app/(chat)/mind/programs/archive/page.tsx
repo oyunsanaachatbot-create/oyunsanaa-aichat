@@ -1,3 +1,4 @@
+import { learningSections } from "@/lib/programs/navigation";
 import { BookOpen, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -15,28 +16,33 @@ import { isEmotionalAssessmentDefinition } from "@/lib/programs/definition";
 
 export const dynamic = "force-dynamic";
 
-export default async function ProgramsArchivePage() {
+export default async function ProgramsArchivePage({ searchParams }: {
+  searchParams: Promise<{ type?: string }>;
+}) {
+  const { type } = await searchParams;
+  const kind = type === "PROGRAM" || type === "TRAINING" || type === "EMOTIONAL_EDUCATION" ? type : undefined;
+  const section = kind && learningSections[kind];
   const session = await auth();
   if (!session?.user?.id) redirect("/login");
-  const results = await getCompletedProgramRuns(session.user.id);
+  const results = await getCompletedProgramRuns(session.user.id, kind);
 
   return (
     <AppShell
-      backHref="/mind/programs/active"
-      title="Контентын архив"
+      backHref={section?.href ?? "/"}
+      title={section ? `${section.title} · Архив` : "Контентын архив"}
       width="4xl"
     >
       <div className="space-y-8">
         <AppCard>
           <PageHero
-            description="Дуусгасан хөтөлбөр, сургалт, сэтгэлийн боловсролын үр дүнгээ дахин хараарай."
+            description={section ? section.result : "Дуусгасан хөтөлбөр, сургалт, сэтгэлийн боловсролын үр дүнгээ дахин хараарай."}
             eyebrow={<Badge>Миний түүх</Badge>}
             icon="🗂️"
             title="Дуусгасан контентууд"
           />
           {results.length === 0 ? (
             <div className="rounded-2xl border border-slate-200 border-dashed px-4 py-10 text-center text-slate-500 text-sm">
-              Шинэ хөтөлбөрийн дууссан үр дүн алга байна.
+              Хадгалсан үр дүн одоогоор алга байна.
             </div>
           ) : (
             <div className="space-y-3">
@@ -58,7 +64,7 @@ export default async function ProgramsArchivePage() {
                     <span className="min-w-0 flex-1">
                       <b className="block text-sm">{definition.title}</b>
                       <span className="mt-1 block text-slate-500 text-xs">
-                        {run.completedAt
+                        {learningSections[definition.contentType].title} · {run.completedAt
                           ? new Intl.DateTimeFormat("mn-MN", {
                               dateStyle: "medium",
                               timeStyle: "short",
@@ -79,12 +85,12 @@ export default async function ProgramsArchivePage() {
           )}
         </AppCard>
 
-        <div className="border-slate-200 border-t pt-8">
+        {(!kind || kind === "PROGRAM") && <div className="border-slate-200 border-t pt-8">
           <SectionHeading className="mb-4">
             Амьдралын тэнцвэрийн хуучин архив
           </SectionHeading>
           <BalanceExercise initialScreen="history" />
-        </div>
+        </div>}
       </div>
     </AppShell>
   );

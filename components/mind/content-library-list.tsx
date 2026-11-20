@@ -3,6 +3,7 @@
 import { Archive, Search } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { archiveHref as learningArchiveHref } from "@/lib/programs/navigation";
 import { ContentLibraryCard } from "./content-library-card";
 import { EDUCATION_CATEGORIES, getEducationCategory } from "@/lib/content/education-categories";
 
@@ -31,7 +32,7 @@ const LEGACY_PROGRAM_ROUTES: Record<string, string> = {
 
 export function ContentLibraryList({
   activeIds = [],
-  archiveHref = "/mind/programs/archive",
+  archiveHref,
   emptyText,
   items,
   kind,
@@ -114,7 +115,7 @@ export function ContentLibraryList({
         </h2>
         <Link
           className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 font-semibold text-slate-600 text-xs hover:border-blue-200 hover:text-[#1F6FB2]"
-          href={archiveHref}
+          href={archiveHref ?? learningArchiveHref(kind === "program" ? "PROGRAM" : "TRAINING")}
         >
           <Archive className="size-3.5" /> Архив
         </Link>

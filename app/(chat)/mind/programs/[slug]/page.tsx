@@ -1,3 +1,4 @@
+import { learningSections } from "@/lib/programs/navigation";
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/app/(auth)/auth";
 import { AppShell } from "@/components/mind/app-shell";
@@ -16,13 +17,6 @@ export const dynamic = "force-dynamic";
 const LEGACY_PROGRAM_ROUTES: Record<string, string> = {
   "life-balance-v1": "/mind/who-am-i/balance-test",
 };
-
-function listHref(contentType: "PROGRAM" | "TRAINING" | "EMOTIONAL_EDUCATION" | "ORGANIZATION_PROGRAM") {
-  if (contentType === "ORGANIZATION_PROGRAM") return "/mind/organization";
-  if (contentType === "TRAINING") return "/mind/training";
-  if (contentType === "EMOTIONAL_EDUCATION") return "/mind/emotional-education";
-  return "/mind/programs/active";
-}
 
 export default async function ProgramPage({
   params,
@@ -67,20 +61,20 @@ export default async function ProgramPage({
   const purchase = program.audience === "INDIVIDUAL" && program.price > 0 && session?.user?.id ? await getProgramPurchase(program.id, session.user.id) : null;
   if (program.audience === "INDIVIDUAL" && program.price > 0 && purchase?.status !== "PAID") {
     return (
-      <AppShell backHref={listHref(program.definition.contentType)} subtitle={program.definition.summary} title={program.definition.title} width="4xl">
-        <ProgramPurchaseCard slug={slug} price={program.price} />
+      <AppShell backHref={learningSections[program.definition.contentType].href} subtitle={program.definition.summary} title={program.definition.title} width="4xl">
+        <ProgramPurchaseCard title={learningSections[program.definition.contentType].title} slug={slug} price={program.price} />
       </AppShell>
     );
   }
 
   return (
     <AppShell
-      backHref={program.audience === "ORGANIZATION" ? "/mind/organization" : listHref(program.definition.contentType)}
+      backHref={program.audience === "ORGANIZATION" ? "/mind/organization" : learningSections[program.definition.contentType].href}
       subtitle={program.definition.summary}
       title={program.definition.title}
       width="4xl"
     >
-      <ProgramRunner assignmentRecipientId={organizationAssignment} slug={slug} />
+      <ProgramRunner programId={program.id} listHref={program.audience === "ORGANIZATION" ? "/mind/organization" : learningSections[program.definition.contentType].href} assignmentRecipientId={organizationAssignment} slug={slug} />
     </AppShell>
   );
 }

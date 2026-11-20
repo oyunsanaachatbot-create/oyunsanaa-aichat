@@ -13,6 +13,13 @@ describe("requestedMemorySections", () => {
     ).toEqual(["tests", "finance"]);
   });
 
+  it("selects program, training and emotional education histories independently", () => {
+    expect(requestedMemorySections("Миний сэтгэлийн боловсролын явц")).toEqual(["education"]);
+    expect(requestedMemorySections("Миний хөтөлбөрүүд")).toEqual(["programs"]);
+    expect(requestedMemorySections("Дуусгасан сургалт")).toEqual(["training"]);
+    expect(requestedMemorySections("Хөтөлбөр ба сэтгэлийн боловсрол")).toEqual(["programs", "education"]);
+  });
+
   it("does not load private app data for ordinary conversation", () => {
     expect(
       requestedMemorySections("Сайн уу, өнөөдөр сайхан өдөр байна")

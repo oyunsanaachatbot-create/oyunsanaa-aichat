@@ -1,5 +1,7 @@
 export type MemorySection =
   | "programs"
+  | "education"
+  | "training"
   | "tests"
   | "notes"
   | "health"
@@ -7,7 +9,9 @@ export type MemorySection =
   | "services";
 
 const SECTION_PATTERNS: Record<MemorySection, RegExp> = {
-  programs: /хөтөлбөр|сургалт|program|training/iu,
+  programs: /хөтөлбөр|program/iu,
+  training: /сургалт|training/iu,
+  education: /сэтгэлийн\s+боловсрол|emotional\s+education/iu,
   tests: /тест|тэст|сорил|test|result|дүгнэлт/iu,
   notes: /тэмдэглэл|бичвэр|дэвтэр|note|journal/iu,
   health: /эрүүл\s*мэнд|хоол|нойр|алхам|жин|health|sleep|meal/iu,

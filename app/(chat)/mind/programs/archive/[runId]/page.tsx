@@ -1,3 +1,4 @@
+import { archiveHref, learningSections } from "@/lib/programs/navigation";
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
 import { auth } from "@/app/(auth)/auth";
@@ -104,7 +105,7 @@ export default async function ProgramArchiveResultPage({
 
   return (
     <AppShell
-      backHref="/mind/programs/archive"
+      backHref={data.run.organizationContractId ? "/mind/organization" : archiveHref(data.definition.contentType)}
       title={data.definition.title}
       width="4xl"
     >
@@ -114,7 +115,7 @@ export default async function ProgramArchiveResultPage({
             description={data.definition.summary}
             eyebrow={<Badge>Дууссан · v{data.version}</Badge>}
             icon={data.definition.icon}
-            title={emotional ? "Сэтгэлийн боловсролын үр дүн" : "Хөтөлбөрийн үр дүн"}
+            title={learningSections[data.definition.contentType].result}
           />
           {data.definition.certificate?.enabled && ["TRAINING", "PROGRAM"].includes(data.definition.contentType) && <IssueCertificate runId={data.run.id}/>}
           {emotionalEvaluation && (
@@ -165,7 +166,7 @@ export default async function ProgramArchiveResultPage({
           )}
           {!emotional && resultTaxonomy && (
             <AutomaticContentRecommendations
-              excludeExternalKey={`program-run:${data.run.id}`}
+              excludeExternalKey={`program:${data.run.programId}`}
               taxonomy={resultTaxonomy}
             />
           )}
