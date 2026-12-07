@@ -14,6 +14,8 @@ import { auth, type UserType } from "@/app/(auth)/auth";
 import { entitlementsByUserType } from "@/lib/ai/entitlements";
 import { type RequestHints, systemPrompt } from "@/lib/ai/prompts";
 import { shouldUseActiveArtifactContext } from "@/lib/ai/active-artifact-context";
+import { buildPlatformCatalogContext } from "@/lib/ai/platform-catalog-context";
+import { buildPlatformSpecialistContext } from "@/lib/ai/platform-specialist-context";
 import { buildUserMemoryContext } from "@/lib/ai/user-memory-context";
 import { resolveSpecializedPromptIntent } from "@/lib/ai/prompt-intent";
 import {
@@ -469,6 +471,18 @@ const isSpecialistIntent =
 const isOnlinePsychologistIntent =
   !isFinanceIntent && !isFoodIntent && textIntent === "onlinePsychologist";
 
+// Платформд яг одоо нийтлэгдсэн хөтөлбөр, сургалт, тест, үйлчилгээний бодит
+// жагсаалт. Зөвхөн энэ тухай асуусан turn-д л ачаална (зураг таних урсгалд үгүй).
+// Мөн батлагдсан мэргэжилтнүүд, тэдний захиалах боломжтой сул цаг.
+const platformContextInput = { intent: textIntent, userText: latestUserText };
+const [platformCatalogContext, platformSpecialistContext] =
+  isReceiptIntent || isFoodIntent
+    ? ["", ""]
+    : await Promise.all([
+        buildPlatformCatalogContext(platformContextInput),
+        buildPlatformSpecialistContext(platformContextInput),
+      ]);
+
     // 7) Geo hints (no geolocation service — pass empty hints)
     const requestHints: RequestHints = {};
 
@@ -592,7 +606,7 @@ const isOnlinePsychologistIntent =
                   ? specialistPrompt
                   : isOnlinePsychologistIntent
                     ? onlinePsychologistPrompt
-                    : systemPrompt({ selectedChatModel: activeChatModel, requestHints, userText: latestUserText })) + activeContext + userMemoryContext,
+                    : systemPrompt({ selectedChatModel: activeChatModel, requestHints, userText: latestUserText })) + activeContext + userMemoryContext + platformCatalogContext + platformSpecialistContext,
           // ⚡ Загварт зөвхөн сүүлийн 12 мессежийг өгч, өмнөх turn-үүдийн
           // зургуудыг дахин илгээхгүй. UI болон DB хадгалалт бүтнээрээ үлдэнэ.
           messages: await convertToModelMessages(modelReadyMessages),
