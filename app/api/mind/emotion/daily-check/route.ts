@@ -4,6 +4,7 @@ import { getPgAdmin } from "@/lib/db/pgClient";
 
 type Level = "Green" | "Yellow" | "Orange" | "Red";
 type TrendItem = { check_date: string; score: number; level: Level };
+type TrendRow = { check_date: Date | string; score: number | null; level: Level | null };
 
 function clamp(n: number, min: number, max: number) {
   return Math.max(min, Math.min(max, n));
@@ -124,24 +125,15 @@ function computeScore(answers: Record<string, string[]>) {
 
 const TABLE = "daily_emotion_checks";
 
-function getSupabase() {
-  const url = process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url) throw new Error("supabaseUrl is required.");
-  if (!key) throw new Error("SUPABASE_SERVICE_ROLE_KEY is required.");
-  return createClient(url, key);
-}
-
 // ---------------- GET ----------------
 export async function GET() {
-  const supabase = getSupabase();
   const session = await auth();
   const userId = session?.user?.id;
   if (!userId)
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const { data, error } = await supabase
-    .from(TABLE)
+  const { data, error } = await getPgAdmin()
+    .from<TrendRow>(TABLE)
     .select("check_date, score, level")
     .eq("user_id", userId)
     .order("check_date", { ascending: true });
@@ -149,10 +141,12 @@ export async function GET() {
   if (error)
     return NextResponse.json({ error: error.message }, { status: 500 });
 
-  const items: TrendItem[] = (data ?? []).map((r: any) => ({
-    check_date: String(r.check_date),
-    score: Number(r.score ?? 0),
-    level: (r.level as Level) ?? levelFromScore(Number(r.score ?? 0)),
+  const items: TrendItem[] = (data ?? []).map((row) => ({
+    check_date: row.check_date instanceof Date
+      ? row.check_date.toISOString().slice(0, 10)
+      : row.check_date,
+    score: Number(row.score ?? 0),
+    level: row.level ?? levelFromScore(Number(row.score ?? 0)),
   }));
 
   return NextResponse.json({ items });
@@ -160,7 +154,6 @@ export async function GET() {
 
 // ---------------- POST ----------------
 export async function POST(req: Request) {
-  const supabase = getSupabase();
   const session = await auth();
   const userId = session?.user?.id;
   if (!userId)
@@ -227,7 +220,7 @@ export async function POST(req: Request) {
   row.anxiety = 3;
   row.sleep_quality = 3;
 
-  const { error } = await supabase
+  const { error } = await getPgAdmin()
     .from(TABLE)
     .upsert(row, { onConflict: "user_id,check_date" });
   if (error)

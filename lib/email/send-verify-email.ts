@@ -1,5 +1,5 @@
 import "server-only";
-import { resend } from "./resend";
+import { getResend } from "./resend";
 
 function getAppUrl() {
   const url =
@@ -42,7 +42,7 @@ export async function sendVerifyEmail({
     <p style="color:#666;font-size:12px">This link expires in 30 minutes.</p>
   </div>`;
 
-  const res = await resend.emails.send({
+  const res = await getResend().emails.send({
     from: "Oyunsanaa <no-reply@chat.oyunsanaa.com>",
     to,
     subject,

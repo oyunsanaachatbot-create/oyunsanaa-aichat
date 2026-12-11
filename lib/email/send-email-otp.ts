@@ -1,11 +1,11 @@
 import "server-only";
-import { resend } from "./resend";
+import { getResend } from "./resend";
 
 const FROM =
   process.env.RESEND_FROM_EMAIL ?? "Oyunsanaa <no-reply@chat.oyunsanaa.com>";
 
 export async function sendEmailVerificationOtp(to: string, code: string) {
-  const result = await resend.emails.send({
+  const result = await getResend().emails.send({
     from: FROM,
     to,
     subject: "Оюунсанаа • Имэйл баталгаажуулах код",
