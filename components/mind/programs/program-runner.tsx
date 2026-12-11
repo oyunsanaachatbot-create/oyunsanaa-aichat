@@ -1,5 +1,7 @@
 "use client";
 
+import { ProgramIntake } from "@/lib/assessment-bank/program-intake";
+
 import { programCompletionPercent } from "@/lib/programs/question-interactions";
 
 import { QuestionField } from "./question-input";
@@ -545,6 +547,7 @@ export function SectionContent({
 }
 
 export function ProgramRunner({ slug, assignmentRecipientId }: { slug: string; assignmentRecipientId?: string }) {
+  const [intakeProgram,setIntakeProgram]=useState("");
   const router = useRouter();
   const [data, setData] = useState<RunPayload | null>(null);
   const [responses, setResponses] = useState<ProgramResponses>({});
@@ -651,6 +654,10 @@ export function ProgramRunner({ slug, assignmentRecipientId }: { slug: string; a
         <Loader2 className="size-6 animate-spin text-blue-600" />
       </div>
     );
+  }
+
+  if (data.definition.intake?.length && intakeProgram!==slug && !completed && !Object.keys(responses).length) {
+    return <ProgramIntake items={data.definition.intake} onContinue={()=>setIntakeProgram(slug)} />;
   }
 
   if (isEmotionalAssessmentDefinition(data.definition)) {

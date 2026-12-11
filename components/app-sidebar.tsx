@@ -63,12 +63,14 @@ const ACCENT = "#1F6FB2";
 export function AppSidebar({
   user,
   canViewSystemLogs = false,
+  canReviewAssessments = false,
   canViewAppointmentCta = true,
   canViewOnlinePsychologistMenu = true,
   canViewOrganizationMenu = false,
 }: {
   user: User | undefined;
   canViewSystemLogs?: boolean;
+  canReviewAssessments?: boolean;
   canViewAppointmentCta?: boolean;
   canViewOnlinePsychologistMenu?: boolean;
   canViewOrganizationMenu?: boolean;
@@ -623,6 +625,12 @@ export function AppSidebar({
                   Үнэлгээ
                 </Link>
               </div>
+            )}
+
+            {canReviewAssessments && (
+              <Link className="mx-2 rounded-xl border px-3 py-2 font-medium text-sm" href="/assessment-reviews" onClick={closeAll}>
+                Шалгуурт үнэлгээ
+              </Link>
             )}
 
             {canViewSystemLogs && (

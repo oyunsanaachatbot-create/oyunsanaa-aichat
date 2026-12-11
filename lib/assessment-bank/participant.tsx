@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { OwnerReviews } from "./reviews";
 import { fetchAssessment } from "./client";
 
 export type ParticipantAnswer = { kind:"VALUE"; value:string|string[]|number } | { kind:"NA"|"UNKNOWN" };
 type Answer = ParticipantAnswer;
 type Item = { id:string; title:string; description:string; size:string; category:string; ages:string[] };
 type History = { id:string; assessmentId:string; title:string; assessmentVersion:number; startedAt:string; completedAt:string|null };
-type Info = { id:string; title:string; version:number; description:string; safety:string; subjectRoles:string[]; respondentRoles:string[]; selfAssessment:string };
+type Info = { id:string; title:string; version:number; description:string; safety:string; subjectRoles:string[]; respondentRoles:string[]; selfAssessment:string; intake:{code:string;required:boolean}[]; ageRequired:boolean };
 export type ParticipantQuestion = { id:string; version:number; prompt:string; description?:string; presentation:string; type:string;
   required:boolean; min?:number; max?:number; step?:number; minLabel?:string; maxLabel?:string; timeRange:string; allowNA:boolean; allowUnknown:boolean;
   options:{id:string;label:string;matchLabel?:string}[] };
@@ -34,6 +35,10 @@ const names:Record<string,string>={
   NOT_ASSESSED:"Үнэлэгдээгүй", NOT_APPLICABLE:"Хамаарахгүй", RESULT:"Үр дүн",
   p1:"Сэтгэл зүй",p2:"Эрүүл мэнд",p7:"Боловсрол",p3:"Санхүү",p8:"Хууль",p10:"Нийгэм",p11:"Технологи",p9:"Амьдрах орчин",
 };
+type BaselineValue=string|number|null;
+type Baseline={ values:Record<string,BaselineValue>;age:number|null;ageGroup:string|null };
+type BaselineField={code:string;label:string;inputType:"TEXT"|"NUMBER"|"DATE";options?:string[]};
+const ageOptions=["CHILD","ADOLESCENT","ADULT","SENIOR"];
 const wheelOrder=["p1","p2","p7","p3","p8","p10","p11","p9"];
 
 export function QuestionField({item,answer,onChange}:{item:ParticipantQuestion;answer?:Answer;onChange:(answer?:Answer)=>void}) {
@@ -88,6 +93,15 @@ function Group({title,items,resolve}:{title:string;items:ResultGroup[];resolve?:
 }
 
 export function AssessmentParticipant(){
+  const [ageGroup,setAgeGroup]=useState("");
+  const [baseline,setBaseline]=useState<Baseline|null>(null);
+  const [baselineFields,setBaselineFields]=useState<BaselineField[]>([]);
+  const [subjects,setSubjects]=useState<{id:string;label:string}[]>([]);
+  const [subjectId,setSubjectId]=useState("");
+  const [values,setValues]=useState<Record<string,BaselineValue>>({});
+  const [intakeConsent,setIntakeConsent]=useState(false);
+  const [remember,setRemember]=useState(false);
+  const [newSubject,setNewSubject]=useState("");
   const [list,setList]=useState<Item[]>([]);
   const [history,setHistory]=useState<History[]>([]);
   const [historyPage,setHistoryPage]=useState(1);
@@ -110,6 +124,11 @@ export function AssessmentParticipant(){
     const controller=new AbortController();
     const signal=controller.signal;
     fetchAssessment<{items:Item[]}>(api,undefined,signal).then(result=>setList(result.items)).catch(reason=>{if(!signal.aborted)setError(reason.message);});
+    fetchAssessment<Baseline>("/api/baseline",undefined,signal).then(row=>{
+      setBaseline(row);setAgeGroup(current=>current||row.ageGroup||"");
+    }).catch(()=>{});
+    fetchAssessment<{fields:BaselineField[]}>("/api/baseline?view=fields",undefined,signal).then(row=>setBaselineFields(row.fields)).catch(()=>{});
+    fetchAssessment<{subjects:{id:string;label:string}[]}>("/api/baseline?view=subjects",undefined,signal).then(row=>setSubjects(row.subjects)).catch(()=>{});
     fetchAssessment<{items:Wheel[]}>(api+"?view=wheel",undefined,signal).then(result=>setWheel(result.items)).catch(()=>{});
     async function loadCompetencies(){
       const result: Competency[]=[];
@@ -139,20 +158,28 @@ export function AssessmentParticipant(){
   async function refreshHistory(){const result=await fetchAssessment<{items:History[]}>(api+"?view=history&page="+historyPage);setHistory(result.items);}
   const name=(id:string)=>competencies.find(row=>row.id===id)?.title??id;
   const result=run?.result;
+  const shown=list.filter(item=>!ageGroup||!item.ages.length||item.ages.includes("ALL_AGES")||item.ages.includes(ageGroup));
+  const intake=info?[...(info.intake??[]),...(info.ageRequired&&!(info.intake??[]).some(row=>row.code==="birth_date")?[{code:"birth_date",required:true}]:[])]:[];
+  async function loadSubject(id:string){
+    setSubjectId(id);setValues({});setIntakeConsent(false);
+    if(id){const result=await fetchAssessment<Baseline>("/api/baseline?subject="+id);setValues(result.values);}
+  }
 
   return <div className="space-y-4">
     {error && <p role="alert" className="rounded-lg border border-red-400 p-3 text-sm">{error}</p>}
     {notice && <p role="status" className="rounded-lg border border-blue-400 p-3 text-sm">{notice}</p>}
     {!run && <section className={card}><h2 className="mb-3 text-lg font-semibold">Нийтлэгдсэн үнэлгээ</h2>
-      {!list.length && <p className="text-sm">Одоогоор нийтлэгдсэн үнэлгээ алга.</p>}
-      <ul className="grid gap-3 sm:grid-cols-2">{list.map(item=><li key={item.id} className={card}>
+      <label className="mb-3 block text-sm">Насны ангилал<select className={field} value={ageGroup} onChange={event=>setAgeGroup(event.target.value)}>
+        <option value="">Бүх үнэлгээг харах</option>{ageOptions.map(age=><option key={age} value={age}>{names[age]}</option>)}</select></label>
+      {!shown.length && <p className="text-sm">Тохирох нийтлэгдсэн үнэлгээ алга.</p>}
+      <ul className="grid gap-3 sm:grid-cols-2">{shown.map(item=><li key={item.id} className={card}>
         <h3 className="font-semibold">{item.title}</h3>
         <p className="my-1 text-sm">{item.description}</p>
         <p className="my-2 text-xs">{[names[item.size]??item.size,...item.ages.map(age=>names[age]??age)].join(" · ")}</p>
         <button className={btn} disabled={busy} onClick={()=>void work(async()=>{
           const next=await fetchAssessment<Info>(api+"?view=info&id="+item.id);
           setInfo(next);setSubjectRole(next.subjectRoles[0]??"SELF");setRespondentRole(next.respondentRoles[0]??"SELF");
-          setSubjectLabel("");setPreviousId("");setConsent(false);
+          setSubjectLabel("");setPreviousId("");setConsent(false);setSubjectId("");setValues((next.subjectRoles[0]??"SELF")==="SELF"?baseline?.values??{}:{});setIntakeConsent(false);setRemember(false);
         })}>Нээх</button>
       </li>)}</ul>
     </section>}
@@ -163,16 +190,43 @@ export function AssessmentParticipant(){
       <form className="grid gap-3 sm:grid-cols-2" onSubmit={event=>{
         event.preventDefault();
         void work(async()=>{
+          const selected=Object.fromEntries(intake.filter(row=>values[row.code]!==undefined).map(row=>[row.code,values[row.code]]));
+          if(intake.length&&remember)await fetchAssessment("/api/baseline",{action:"save",values:selected,consent:true,
+            ...(subjectId?{subject:{id:subjectId}}:{})});
           const value=await fetchAssessment<Run>(api,{action:"start",id:info.id,version:info.version,subjectRole,respondentRole,
-            subjectLabel:subjectLabel.trim()||undefined,previousId:previousId||undefined,consent});
+            subjectLabel:subjectLabel.trim()||undefined,subjectId:subjectId||undefined,baseline:selected,intakeConsent,previousId:previousId||undefined,consent});
           showRun(value);await refreshHistory();
         });
       }}>
-        <label className="text-sm">Үнэлүүлэгч<select className={field} value={subjectRole} onChange={event=>setSubjectRole(event.target.value)}>
+        <label className="text-sm">Үнэлүүлэгч<select className={field} value={subjectRole} onChange={event=>{setSubjectRole(event.target.value);setSubjectId("");setValues(event.target.value==="SELF"?baseline?.values??{}:{});setIntakeConsent(false);}}>
           {(info.subjectRoles.length?info.subjectRoles:["SELF","CHILD","OTHER"]).map(role=><option key={role} value={role}>{names[role]??role}</option>)}</select></label>
         <label className="text-sm">Хариулагч<select className={field} value={respondentRole} onChange={event=>setRespondentRole(event.target.value)}>
           {(info.respondentRoles.length?info.respondentRoles:["SELF","PARENT","TEACHER","OTHER"]).map(role=><option key={role} value={role}>{names[role]??role}</option>)}</select></label>
-        {subjectRole!=="SELF" && <label className="text-sm">Үнэлүүлэгчийн таних товч нэр (сонголтоор)
+        {subjectRole!=="SELF"&&intake.length>0&&<div className="space-y-2 sm:col-span-2">
+          <label className="text-sm">Үнэлүүлэгчийн бүртгэл<select className={field} value={subjectId} onChange={event=>void work(()=>loadSubject(event.target.value))}>
+            <option value="">Сонгоно уу</option>{subjects.map(row=><option key={row.id} value={row.id}>{row.label}</option>)}</select></label>
+          <div className="flex flex-wrap items-end gap-2"><label className="text-sm">Шинэ үнэлүүлэгчийн товч нэр<input className={field} value={newSubject} maxLength={100} onChange={event=>setNewSubject(event.target.value)}/></label>
+            <button className={btn} type="button" disabled={busy||!newSubject.trim()} onClick={()=>void work(async()=>{
+              const label=newSubject.trim();
+              const row=await fetchAssessment<{id:string}>("/api/baseline",{action:"save",values:{},subject:{label},consent:true});
+              setSubjects(current=>[...current,{id:row.id,label}]);await loadSubject(row.id);setNewSubject("");
+            })}>Үнэлүүлэгч нэмэх</button></div>
+        </div>}
+        {intake.length>0&&<fieldset className="grid gap-2 rounded-xl border p-3 sm:col-span-2 sm:grid-cols-2">
+          <legend className="font-semibold">Эхлэлийн мэдээлэл</legend>
+          {intake.map(row=>{
+            const fieldData=baselineFields.find(field=>field.code===row.code);
+            const change=(value:BaselineValue)=>setValues(current=>({...current,[row.code]:value}));
+            return <label className="text-sm" key={row.code}>{fieldData?.label??(row.code==="birth_date"?"Төрсөн огноо":row.code)} {row.required?"*":""}
+              {fieldData?.options?<select className={field} required={row.required} value={values[row.code]??""} onChange={event=>change(event.target.value||null)}>
+                <option value="">Сонгоно уу</option>{fieldData.options.map(option=><option key={option}>{option}</option>)}</select>
+                :<input className={field} required={row.required} type={fieldData?.inputType==="NUMBER"?"number":fieldData?.inputType==="DATE"||row.code==="birth_date"?"date":"text"}
+                  step="any" maxLength={500} value={values[row.code]??""} onChange={event=>change(event.target.value===""?null:fieldData?.inputType==="NUMBER"?Number(event.target.value):event.target.value)}/>}</label>;
+          })}
+          <label className="text-sm sm:col-span-2"><input type="checkbox" required checked={intakeConsent} onChange={event=>setIntakeConsent(event.target.checked)}/> Эдгээр мэдээллийг энэ үнэлгээнд ашиглахыг зөвшөөрнө.</label>
+          <label className="text-sm sm:col-span-2"><input type="checkbox" checked={remember} onChange={event=>setRemember(event.target.checked)}/> Дараагийн асуумжид дахин ашиглахаар хадгалах</label>
+        </fieldset>}
+        {subjectRole!=="SELF" && !intake.length && <label className="text-sm">Үнэлүүлэгчийн таних товч нэр (сонголтоор)
           <input className={field} maxLength={100} value={subjectLabel} onChange={event=>setSubjectLabel(event.target.value)}/></label>}
         {info.selfAssessment==="PREVIOUS" && <>
           <label className="text-sm">Өмнөх өөрийн үнэлгээ<select className={field} value={previousId} onChange={event=>setPreviousId(event.target.value)}>
@@ -181,7 +235,7 @@ export function AssessmentParticipant(){
           {previousId && <label className="text-sm"><input type="checkbox" checked={consent} onChange={event=>setConsent(event.target.checked)}/> Нийцэх өмнөх өөрийн үнэлгээг ашиглахыг зөвшөөрнө.</label>}
         </>}
         <div className="flex flex-wrap gap-2 sm:col-span-2">
-          <button className={action} disabled={busy||Boolean(previousId&&!consent)}>Үнэлгээ эхлэх</button>
+          <button className={action} disabled={busy||Boolean(previousId&&!consent)||intake.length>0&&(!intakeConsent||subjectRole!=="SELF"&&!subjectId)}>Үнэлгээ эхлэх</button>
           <button className={btn} type="button" onClick={()=>setInfo(null)}>Хаах</button>
         </div>
       </form>
@@ -218,7 +272,7 @@ export function AssessmentParticipant(){
         <p className="text-sm">{result.answered}/{result.available} хариулсан {result.score!==null&&`· Оноо ${result.score}`}</p>
         {result.band && <p className="text-sm">{result.band.label}{result.band.outcome&&` · ${names[result.band.outcome]??result.band.outcome}`}{result.band.level&&` · Түвшин ${result.band.level}`}</p>}
         {result.patterns.length>0 && <p className="text-sm">{result.patterns.join(" · ")}</p>}
-        {result.qualitative.length>0 && <p className="text-sm">Чанарын {result.qualitative.length} хариулт үнэлэгдээгүй.</p>}
+        {result.qualitative.length>0 && <OwnerReviews key={run.id} runId={run.id} />}
         <Group title="Дэд хэмжигдэхүүн" items={result.profile}/><Group title="Чиглэл" items={result.directions}/>
         <Group title="Дэд ангилал" items={result.subcategories}/><Group title="Үзүүлэлт" items={result.dimensions}/>
         <Group title="Чадвар" items={result.competencies} resolve={key=>{const [id,dimension,evidence]=key.split(":");return name(id)+" · "+(names[dimension]??dimension)+" · "+(evidence==="OBSERVED"?"Шалгасан":"Өөрийн тайлагнал");}}/>

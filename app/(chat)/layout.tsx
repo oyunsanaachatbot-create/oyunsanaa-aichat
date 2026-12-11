@@ -46,6 +46,7 @@ async function SidebarWrapper({ children }: { children: React.ReactNode }) {
   const [session, cookieStore] = await Promise.all([auth(), cookies()]);
   let isAdmin = false;
   let canViewSystemLogs = false;
+  let canReviewAssessments = false;
   let canViewAppointmentCta = true;
   let canViewOnlinePsychologistMenu = true;
   let canViewOrganizationMenu = false;
@@ -65,6 +66,7 @@ async function SidebarWrapper({ children }: { children: React.ReactNode }) {
       }
     );
     isAdmin = isAdminRole(role);
+    canReviewAssessments = role === "PSYCHOLOGIST";
     canViewSystemLogs = isSuperAdminRole(role);
     canViewAppointmentCta = canSeeAppointmentCta(role);
     canViewOnlinePsychologistMenu = canSeeOnlinePsychologistMenu(role);
@@ -87,6 +89,7 @@ async function SidebarWrapper({ children }: { children: React.ReactNode }) {
           canViewOnlinePsychologistMenu={canViewOnlinePsychologistMenu}
           canViewOrganizationMenu={canViewOrganizationMenu}
           canViewSystemLogs={canViewSystemLogs}
+          canReviewAssessments={canReviewAssessments}
           user={session?.user}
         />
         <SidebarInset className="min-w-0 flex-1">
