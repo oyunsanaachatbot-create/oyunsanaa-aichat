@@ -613,6 +613,18 @@ export function AppSidebar({
               <SidebarHistory user={user} />
             </div>
 
+            {user && (
+              <div className="flex-none px-2 pt-2">
+                <Link
+                  className="flex w-full items-center gap-2 rounded-xl border px-3 py-2 font-medium text-sm hover:bg-muted"
+                  href="/assessments"
+                  onClick={closeAll}
+                >
+                  Үнэлгээ
+                </Link>
+              </div>
+            )}
+
             {canViewSystemLogs && (
               <div className="flex-none px-2 pt-2">
                 <Link
