@@ -297,23 +297,20 @@ export function AppSidebar({
     const active = !app.comingSoon && isActiveHref(app.matchHref ?? app.href);
 
     const headerCls =
-      "group flex min-h-9 w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left font-sans text-[13px] leading-5 transition-colors md:min-h-10 md:px-3 md:py-2 md:text-sm";
+      "group flex min-h-9 w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-sm leading-5 transition-colors";
 
     const headerInner = (
       <>
         <span className="flex min-w-0 items-center gap-2">
           <span
-            className="inline-flex size-6 shrink-0 items-center justify-center rounded-md md:size-7"
+            className="inline-flex size-5 shrink-0 items-center justify-center"
             style={{
-              color: active ? "#fff" : ACCENT,
-              backgroundColor: active
-                ? "rgba(255,255,255,0.18)"
-                : `${ACCENT}14`,
+              color: ACCENT,
             }}
           >
-            <Icon className="size-3.5 md:size-4" />
+            <Icon className="size-4" strokeWidth={1.65} />
           </span>
-          <span className="truncate font-semibold">{groupLabel(m)}</span>
+          <span className="truncate font-medium">{groupLabel(m)}</span>
         </span>
         {app.comingSoon ? (
           <span className="ml-auto shrink-0 rounded-full bg-muted px-1.5 py-0.5 font-normal text-[10px] text-muted-foreground/70">
@@ -338,13 +335,14 @@ export function AppSidebar({
 
     return (
       <Link
-        className={`${headerCls} ${active ? "" : "border-muted/60 hover:bg-muted/60"}`}
+        aria-current={active ? "page" : undefined}
+        className={`${headerCls} hover:bg-muted/60`}
         href={toAbsHref(app.href)}
         key={m.id}
         onClick={closeAll}
         style={
           active
-            ? { backgroundColor: ACCENT, borderColor: ACCENT, color: "#fff" }
+            ? { backgroundColor: `${ACCENT}14`, color: ACCENT }
             : undefined
         }
       >
@@ -411,8 +409,8 @@ export function AppSidebar({
           {/* ✅ Menu дээр, History доор (history дотроо scroll) */}
           <SidebarContent className="flex flex-col overflow-hidden">
             {/* TOP: menus — simplified flat list, no dropdowns */}
-            <div className="flex-none px-2 py-1.5 md:py-2">
-              <div className="space-y-1 md:space-y-1.5">
+            <div className="max-h-[55dvh] flex-none overflow-y-auto px-2 py-1.5">
+              <div className="space-y-0.5">
                 {SIMPLE_MENUS.filter(
                   (menu) =>
                     (canViewOnlinePsychologistMenu || menu.id !== "simpleOnlinePsychologist") &&
@@ -614,20 +612,6 @@ export function AppSidebar({
             <div className="min-h-0 flex-1 overflow-y-auto px-1">
               <SidebarHistory user={user} />
             </div>
-
-            {user && (
-              <div className="flex-none px-2 pt-2">
-                <Link
-                  className="flex w-full items-center gap-2 rounded-xl border px-3 py-2 font-medium text-sm hover:bg-muted"
-                  href="/assessments"
-                  onClick={closeAll}
-                >
-                  Үнэлгээ
-                </Link>
-                <Link className="mt-1 flex w-full items-center gap-2 rounded-xl border px-3 py-2 font-medium text-sm hover:bg-muted"
-                  href="/conclusions" onClick={closeAll}>Дүгнэлт</Link>
-              </div>
-            )}
 
             {canReviewAssessments && (
               <Link className="mx-2 rounded-xl border px-3 py-2 font-medium text-sm" href="/assessment-reviews" onClick={closeAll}>

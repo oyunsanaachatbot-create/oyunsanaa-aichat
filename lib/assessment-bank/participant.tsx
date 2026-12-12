@@ -6,7 +6,8 @@ import { fetchAssessment } from "./client";
 
 export type ParticipantAnswer = { kind:"VALUE"; value:string|string[]|number } | { kind:"NA"|"UNKNOWN" };
 type Answer = ParticipantAnswer;
-type Item = { id:string; title:string; description:string; size:string; category:string; ages:string[] };
+type Facet = { code:string; label:string };
+type Item = { id:string; code:string; directions?:string[]; subcategories?:Facet[]; tags?:Facet[]; title:string; description:string; size:string; category:string; ages:string[] };
 type History = { id:string; assessmentId:string; title:string; assessmentVersion:number; startedAt:string; completedAt:string|null };
 type Info = { id:string; title:string; version:number; description:string; safety:string; subjectRoles:string[]; respondentRoles:string[]; selfAssessment:string; intake:{code:string;required:boolean}[]; ageRequired:boolean };
 export type ParticipantQuestion = { id:string; version:number; prompt:string; description?:string; presentation:string; type:string;
@@ -94,6 +95,11 @@ function Group({title,items,resolve}:{title:string;items:ResultGroup[];resolve?:
 
 export function AssessmentParticipant(){
   const [ageGroup,setAgeGroup]=useState("");
+  const [query,setQuery]=useState("");
+  const [linkedId,setLinkedId]=useState("");
+  const [direction,setDirection]=useState("");
+  const [subcategory,setSubcategory]=useState("");
+  const [tag,setTag]=useState("");
   const [baseline,setBaseline]=useState<Baseline|null>(null);
   const [baselineFields,setBaselineFields]=useState<BaselineField[]>([]);
   const [subjects,setSubjects]=useState<{id:string;label:string}[]>([]);
@@ -123,6 +129,7 @@ export function AssessmentParticipant(){
   useEffect(()=>{
     const controller=new AbortController();
     const signal=controller.signal;
+    setLinkedId(new URLSearchParams(window.location.search).get("assessment") ?? "");
     fetchAssessment<{items:Item[]}>(api,undefined,signal).then(result=>setList(result.items)).catch(reason=>{if(!signal.aborted)setError(reason.message);});
     fetchAssessment<Baseline>("/api/baseline",undefined,signal).then(row=>{
       setBaseline(row);setAgeGroup(current=>current||row.ageGroup||"");
@@ -158,7 +165,23 @@ export function AssessmentParticipant(){
   async function refreshHistory(){const result=await fetchAssessment<{items:History[]}>(api+"?view=history&page="+historyPage);setHistory(result.items);}
   const name=(id:string)=>competencies.find(row=>row.id===id)?.title??id;
   const result=run?.result;
-  const shown=list.filter(item=>!ageGroup||!item.ages.length||item.ages.includes("ALL_AGES")||item.ages.includes(ageGroup));
+  const facets = (key: "subcategories" | "tags") =>
+    [...new Map(list.flatMap(item => (item[key] ?? []).map(value => [value.code, value] as const))).values()]
+      .sort((left, right) => left.label.localeCompare(right.label, "mn"));
+  const normalizeSearch = (value: string) => value.normalize("NFKC").toLocaleLowerCase("mn").trim();
+  const search = normalizeSearch(query);
+  const filtered = list.filter(item => {
+    if (ageGroup && item.ages.length && !item.ages.includes("ALL_AGES") && !item.ages.includes(ageGroup)) return false;
+    if (direction && !item.directions?.includes(direction)) return false;
+    if (subcategory && !item.subcategories?.some(value => value.code === subcategory)) return false;
+    if (tag && !item.tags?.some(value => value.code === tag)) return false;
+    return !search || normalizeSearch([
+      item.title, item.description, item.code, ...(item.directions ?? []).map(code => names[code] ?? code),
+      ...(item.subcategories ?? []).map(value => value.label), ...(item.tags ?? []).map(value => value.label),
+    ].join(" ")).includes(search);
+  });
+  const linked = list.find(item=>item.id===linkedId);
+  const shown = linked ? [linked,...filtered.filter(item=>item.id!==linkedId)] : filtered;
   const intake=info?[...(info.intake??[]),...(info.ageRequired&&!(info.intake??[]).some(row=>row.code==="birth_date")?[{code:"birth_date",required:true}]:[])]:[];
   async function loadSubject(id:string){
     setSubjectId(id);setValues({});setIntakeConsent(false);
@@ -168,9 +191,23 @@ export function AssessmentParticipant(){
   return <div className="space-y-4">
     {error && <p role="alert" className="rounded-lg border border-red-400 p-3 text-sm">{error}</p>}
     {notice && <p role="status" className="rounded-lg border border-blue-400 p-3 text-sm">{notice}</p>}
-    {!run && <section className={card}><h2 className="mb-3 text-lg font-semibold">Нийтлэгдсэн үнэлгээ</h2>
-      <label className="mb-3 block text-sm">Насны ангилал<select className={field} value={ageGroup} onChange={event=>setAgeGroup(event.target.value)}>
+    {!run && <section id="catalog" className={card}><h2 className="mb-3 text-lg font-semibold">Найман чиглэлийн үнэлгээ</h2>
+      <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <label className="block text-sm sm:col-span-2">Хайх
+        <input className={field} type="search" value={query} onChange={event=>{setLinkedId("");setQuery(event.target.value);}} placeholder="Нэр, код, дэд сэдэв, TAG"/>
+      </label>
+      <label className="block text-sm">Чиглэл<select className={field} value={direction} onChange={event=>{setLinkedId("");setDirection(event.target.value);}}>
+        <option value="">Бүх чиглэл</option>{wheelOrder.map(code=><option key={code} value={code}>{names[code]}</option>)}
+      </select></label>
+      <label className="block text-sm">Дэд сэдэв<select className={field} value={subcategory} onChange={event=>{setLinkedId("");setSubcategory(event.target.value);}}>
+        <option value="">Бүх дэд сэдэв</option>{facets("subcategories").map(value=><option key={value.code} value={value.code}>{value.label}</option>)}
+      </select></label>
+      <label className="block text-sm">TAG<select className={field} value={tag} onChange={event=>{setLinkedId("");setTag(event.target.value);}}>
+        <option value="">Бүх TAG</option>{facets("tags").map(value=><option key={value.code} value={value.code}>{value.label}</option>)}
+      </select></label>
+      <label className="block text-sm">Насны ангилал<select className={field} value={ageGroup} onChange={event=>{setLinkedId("");setAgeGroup(event.target.value);}}>
         <option value="">Бүх үнэлгээг харах</option>{ageOptions.map(age=><option key={age} value={age}>{names[age]}</option>)}</select></label>
+      </div>
       {!shown.length && <p className="text-sm">Тохирох нийтлэгдсэн үнэлгээ алга.</p>}
       <ul className="grid gap-3 sm:grid-cols-2">{shown.map(item=><li key={item.id} className={card}>
         <h3 className="font-semibold">{item.title}</h3>
@@ -284,7 +321,8 @@ export function AssessmentParticipant(){
           </div>)}</section>}
       </div>}
     </section>}
-    <section className={card}><h2 className="mb-3 font-semibold">Миний үнэлгээний түүх</h2>
+    <section id="history" className={card}><h2 className="mb-3 font-semibold">Миний үнэлгээ, дүгнэлтүүд</h2>
+      <a className="mb-3 inline-block text-sm underline" href="/conclusions">Миний дүгнэлтүүд</a>
       {!history.length&&<p className="text-sm">Түүх алга.</p>}
       <ul className="space-y-2">{history.map(item=><li className="flex flex-wrap items-center justify-between gap-2 text-sm" key={item.id}>
         <span>{item.title} · v{item.assessmentVersion} · {item.startedAt.slice(0,10)}</span><button disabled={busy} className={btn}
