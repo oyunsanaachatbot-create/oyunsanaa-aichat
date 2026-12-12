@@ -2,7 +2,7 @@ import "server-only";
 
 const SESSION_COOKIE = /^(?:__Secure-)?(?:authjs|oyunsanaa)\.session-token(?:\.\d+)?$/;
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
-const PATHS = new Set(["/api/assessments", "/api/baseline", "/api/assessment-reviews"]);
+const PATHS = new Set(["/api/assessments", "/api/baseline", "/api/assessment-reviews", "/api/conclusions"]);
 
 function unavailable() {
   return Response.json({ error: "Үнэлгээний сан түр боломжгүй байна." }, { status: 503 });
@@ -53,6 +53,7 @@ export async function relay(request: Request) {
     const response = await fetch(target, input);
     return new Response(response.body, { status: response.status, headers: {
       "Content-Type": "application/json; charset=utf-8", "Cache-Control": "private, no-store",
+      ...(response.headers.get("Content-Disposition") ? { "Content-Disposition": response.headers.get("Content-Disposition")! } : {}),
     } });
   } catch {
     return unavailable();

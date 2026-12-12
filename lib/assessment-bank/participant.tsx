@@ -269,6 +269,7 @@ export function AssessmentParticipant(){
       </>}
       {result && <div className="space-y-3">
         <h3 className="font-semibold">{names[result.status]??result.status}</h3>
+        <a className={btn+" inline-flex"} href={"/conclusions?source="+encodeURIComponent(run.id)}>Дүгнэлт боловсруулах</a>
         <p className="text-sm">{result.answered}/{result.available} хариулсан {result.score!==null&&`· Оноо ${result.score}`}</p>
         {result.band && <p className="text-sm">{result.band.label}{result.band.outcome&&` · ${names[result.band.outcome]??result.band.outcome}`}{result.band.level&&` · Түвшин ${result.band.level}`}</p>}
         {result.patterns.length>0 && <p className="text-sm">{result.patterns.join(" · ")}</p>}

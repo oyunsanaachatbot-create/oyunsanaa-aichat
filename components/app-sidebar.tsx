@@ -624,6 +624,8 @@ export function AppSidebar({
                 >
                   Үнэлгээ
                 </Link>
+                <Link className="mt-1 flex w-full items-center gap-2 rounded-xl border px-3 py-2 font-medium text-sm hover:bg-muted"
+                  href="/conclusions" onClick={closeAll}>Дүгнэлт</Link>
               </div>
             )}
 
