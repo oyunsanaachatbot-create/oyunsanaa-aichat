@@ -10,6 +10,9 @@ importers:
       "@ai-sdk/anthropic":
         specifier: ^3.0.12
         version: 3.0.84(zod@3.25.76)
+      "@ai-sdk/gateway":
+        specifier: 2.0.0-beta.85
+        version: 2.0.0-beta.85(zod@3.25.76)
       "@ai-sdk/openai":
         specifier: ^3.0.9
         version: 3.0.71(zod@3.25.76)
@@ -319,6 +322,12 @@ packages:
     peerDependencies:
       zod: ^3.25.76 || ^4.1.8
 
+  "@ai-sdk/gateway@2.0.0-beta.85":
+    resolution: {integrity: sha512-1LFCTwweCe1KWyBR/v64zbvNJbAu4JPooa+0JVUclcb90RYQH2FDIQCbxN4H6J8is4yaTkHW5tbLNjHpOkxZuA==}
+    engines: {node: '>=18'}
+    peerDependencies:
+      zod: ^3.25.76 || ^4.1.8
+
   "@ai-sdk/gateway@3.0.131":
     resolution:
       {
@@ -337,6 +346,12 @@ packages:
     peerDependencies:
       zod: ^3.25.76 || ^4.1.8
 
+  "@ai-sdk/provider-utils@4.0.0-beta.53":
+    resolution: {integrity: sha512-83/aNTnKfurb4jdaOSfh1KgxY27SuWZbecc3bUfiUxLMtAMBLusgWMaaSbfl2VHufAoGLXIuRYRq4lXlNCdXzw==}
+    engines: {node: '>=18'}
+    peerDependencies:
+      zod: ^3.25.76 || ^4.1.8
+
   "@ai-sdk/provider-utils@4.0.29":
     resolution:
       {
@@ -345,6 +360,10 @@ packages:
     engines: { node: ">=18" }
     peerDependencies:
       zod: ^3.25.76 || ^4.1.8
+
+  "@ai-sdk/provider@3.0.0-beta.27":
+    resolution: {integrity: sha512-g/H1lyBQa5TAolD0t9uW552z0dwo2evMPxE9gu22zkEUvQSkOl8F1C0Jg31sUPTn9xmKnDK+hjWsAsZnOFE9mQ==}
+    engines: {node: '>=18'}
 
   "@ai-sdk/provider@3.0.10":
     resolution:
@@ -3667,6 +3686,10 @@ packages:
         integrity: sha512-WbBhLrooyePuQ1VZxrJjtLvTc4NVfpOyKx0sKqioq9bX1C1m7Jgykkn8gLrtwumBioXIqam8DLxp88Adbue6Hw==,
       }
 
+  "@vercel/oidc@3.0.5":
+    resolution: {integrity: sha512-fnYhv671l+eTTp48gB4zEsTW/YtRgRPnkI2nT7x6qw5rkI1Lq2hTmQIpHPgyThI0znLK+vX2n9XxKdXZ7BUbbw==}
+    engines: {node: '>= 20'}
+
   "@vercel/oidc@3.2.0":
     resolution:
       {
@@ -6970,6 +6993,13 @@ snapshots:
       "@ai-sdk/provider-utils": 4.0.29(zod@3.25.76)
       zod: 3.25.76
 
+  "@ai-sdk/gateway@2.0.0-beta.85(zod@3.25.76)":
+    dependencies:
+      '@ai-sdk/provider': 3.0.0-beta.27
+      '@ai-sdk/provider-utils': 4.0.0-beta.53(zod@3.25.76)
+      '@vercel/oidc': 3.0.5
+      zod: 3.25.76
+
   "@ai-sdk/gateway@3.0.131(zod@3.25.76)":
     dependencies:
       "@ai-sdk/provider": 3.0.10
@@ -6983,12 +7013,23 @@ snapshots:
       "@ai-sdk/provider-utils": 4.0.29(zod@3.25.76)
       zod: 3.25.76
 
+  "@ai-sdk/provider-utils@4.0.0-beta.53(zod@3.25.76)":
+    dependencies:
+      '@ai-sdk/provider': 3.0.0-beta.27
+      '@standard-schema/spec': 1.1.0
+      eventsource-parser: 3.1.0
+      zod: 3.25.76
+
   "@ai-sdk/provider-utils@4.0.29(zod@3.25.76)":
     dependencies:
       "@ai-sdk/provider": 3.0.10
       "@standard-schema/spec": 1.1.0
       eventsource-parser: 3.1.0
       zod: 3.25.76
+
+  "@ai-sdk/provider@3.0.0-beta.27":
+    dependencies:
+      json-schema: 0.4.0
 
   "@ai-sdk/provider@3.0.10":
     dependencies:
@@ -8856,6 +8897,8 @@ snapshots:
     optionalDependencies:
       d3-selection: 3.0.0
       d3-transition: 3.0.1(d3-selection@3.0.0)
+
+  "@vercel/oidc@3.0.5": {}
 
   "@vercel/oidc@3.2.0": {}
 

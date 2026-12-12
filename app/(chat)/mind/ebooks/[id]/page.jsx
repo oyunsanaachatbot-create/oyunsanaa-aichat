@@ -316,6 +316,7 @@ export default function EbookWritePage({ params }) {
           onToggleInclude={handleToggleInclude}
           q={q}
           savedNotes={savedNotes}
+          sectionId={sectionId}
           setQ={setQ}
         />
 

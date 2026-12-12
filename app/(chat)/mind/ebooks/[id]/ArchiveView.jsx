@@ -1,10 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useT } from "@/lib/i18n/provider";
+
+// These are the existing journal categories for insights, stories and grievances.
+const REFLECTION_SECTIONS = new Set(["wisdom", "memories", "complaints"]);
+const websiteUrl = process.env.NEXT_PUBLIC_MARKETING_URL || "https://oyunsanaa.com";
 
 export default function ArchiveView({
   savedNotes,
+  sectionId,
   q,
   setQ,
   filteredNotes,
@@ -16,6 +21,8 @@ export default function ArchiveView({
 }) {
   const t = useT();
   const a = t.apps.ebooks.archive;
+  const shareDialog = useRef(null);
+  const [shareNote, setShareNote] = useState(null);
   const [selected, setSelected] = useState(() => new Set());
 
   // filter солигдоход, харагдахгүй болсон сонголтуудыг автоматаар цэвэрлэнэ
@@ -196,6 +203,19 @@ export default function ArchiveView({
                     {a.edit}
                   </button>
 
+                  {REFLECTION_SECTIONS.has(sectionId) && n.content?.trim() && (
+                    <button
+                      className="rounded-full border border-[#cbd5e1] bg-white px-3 py-1 text-[#334155] hover:bg-[#f8fafc]"
+                      onClick={() => {
+                        setShareNote(n);
+                        shareDialog.current?.showModal();
+                      }}
+                      type="button"
+                    >
+                      Эргэцүүлэлд хуулах
+                    </button>
+                  )}
+
                   <button
                     className="rounded-full border border-[#cbd5e1] bg-white px-3 py-0.5 text-[#334155] hover:bg-[#f8fafc]"
                     onClick={() => onToggleInclude(n.id)}
@@ -217,6 +237,37 @@ export default function ArchiveView({
           })}
         </div>
       )}
+      <dialog
+        aria-labelledby="share-reflection-title"
+        className="fixed inset-0 m-auto w-[min(92vw,34rem)] rounded-2xl bg-white p-5 text-slate-900 shadow-xl backdrop:bg-black/40"
+        onClose={() => setShareNote(null)}
+        ref={shareDialog}
+      >
+        <h2 className="font-semibold" id="share-reflection-title">Эргэцүүлэлд хуулах</h2>
+        {shareNote && <form
+          action={new URL("/api/reflection/journal-copy", websiteUrl).href}
+          className="mt-3 grid gap-3"
+          encType="application/x-www-form-urlencoded"
+          key={shareNote.id}
+          method="post"
+          rel="noopener"
+          target="_blank"
+        >
+          <p className="text-sm text-slate-600">Доорх бичвэрийг вебийн хувийн ноорогт хуулна. Сэдэв сонгож, бичвэрээ засна. Эх тэмдэглэл болон ном хэвээрээ байна.</p>
+          <label className="grid gap-1 text-sm">Гарчиг
+            <input className="rounded-lg border px-3 py-2" name="title" maxLength={180} defaultValue={shareNote.title} />
+          </label>
+          <label className="grid gap-1 text-sm">Хуулах бичвэр
+            <textarea className="rounded-lg border px-3 py-2" name="body" maxLength={16000} rows={6} defaultValue={shareNote.content} required />
+          </label>
+          {shareNote.content.length > 16000 && <p className="text-sm">Хуулах хэсгээ 16,000 тэмдэгтэд багтаана уу.</p>}
+          <label className="flex items-start gap-2 text-sm"><input name="consent" required type="checkbox" value="yes" />Энэ хуулбарыг вебийн ноорогт шилжүүлэхийг зөвшөөрч байна.</label>
+          <div className="flex flex-wrap gap-2">
+            <button className="rounded-lg bg-[#1F6FB2] px-4 py-2 text-white" type="submit">Ноорогт хуулах</button>
+            <button className="rounded-lg border px-4 py-2" onClick={() => shareDialog.current?.close()} type="button">Хаах</button>
+          </div>
+        </form>}
+      </dialog>
     </div>
   );
 }
