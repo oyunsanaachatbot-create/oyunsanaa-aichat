@@ -24,7 +24,7 @@ type Report={
   status:string;ai:string;locked:number;detailsAvailable:boolean;safety:string[];metrics:Metric[];competencyCodes:Record<string,string>;
   items:{id:string;code:string;version:number;title:string;body:string;kind:string;access:string;sources:string;safety:string;sourceIds:string[]}[];
   conflicts:{type:string;left:string;right:string}[];
-  links:{title:string;href:string;category:string}[];preferences:Preferences;
+  links:{title:string;href:string;category:string;professional?:boolean;paid?:boolean|null}[];preferences:Preferences;
   needs:{templateId:string;competencyId:string;competencyCode:string|null;goal:string;dimension:string;stage:string;reevaluate:string;tags:string[];
     feasible:boolean;prerequisitesMet:boolean;interestFit:boolean;contextFit:boolean}[];
 };
@@ -192,7 +192,7 @@ export function ConclusionParticipant({initialId="",initialVersion="",initialSou
           <p className="break-words text-sm">{row.goal}</p>{row.reevaluate&&<p className="text-sm">Дахин үнэлэх · {row.reevaluate}</p>}</div>)}
       </section>}
       {report.links.length>0&&<section className={panel}><h3 className="font-semibold">Холбогдох контент, үйлчилгээ</h3>
-        <ul className="space-y-1">{report.links.map((link,index)=><li key={index}><a className="break-words underline" href={link.href}>{link.title}</a> · {link.category}</li>)}</ul>
+        <ul className="space-y-1">{report.links.map((link,index)=><li key={index}><a className="break-words underline" href={link.href}>{link.title}</a> · {link.category}{link.professional===undefined?"":link.professional?" · Мэргэжилтний контент":" · Оюунсанаа"}{link.paid?" · Төлбөртэй":""}</li>)}</ul>
       </section>}
       {report.locked>0&&<p className="text-sm">{report.locked} хэсгийн нэмэлт эрх хараахан идэвхжээгүй.</p>}
       <details className="print:hidden"><summary className="cursor-pointer font-semibold">Баталгаажсан имэйлээр авах</summary>

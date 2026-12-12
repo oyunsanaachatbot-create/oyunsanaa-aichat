@@ -2,7 +2,7 @@ import "server-only";
 
 const SESSION_COOKIE = /^(?:__Secure-)?(?:authjs|oyunsanaa)\.session-token(?:\.\d+)?$/;
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
-const PATHS = new Set(["/api/assessments", "/api/baseline", "/api/assessment-reviews", "/api/conclusions"]);
+const PATHS = new Set(["/api/assessments", "/api/baseline", "/api/assessment-reviews", "/api/conclusions", "/api/knowledge-references"]);
 
 function unavailable() {
   return Response.json({ error: "Үнэлгээний сан түр боломжгүй байна." }, { status: 503 });
