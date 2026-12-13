@@ -297,24 +297,19 @@ export const MENUS: MenuConfig[] = [
    Simplified flat sidebar menu (no dropdowns) — current active menu.
    MENUS above is kept as-is (unused) for reference, not deleted.
 ----------------- */
+
 export const SIMPLE_MENUS: MenuConfig[] = [
   {
-    id: "simpleCertificates",
-    label: "Миний сертификат",
-    icon: GraduationCap,
-    items: [{ label: "Миний сертификат", href: "/mind/certificates", group: "practice" }],
-  },
-  {
-    id: "simpleEcosystem",
-    label: "Экосистем",
-    icon: Globe,
-    items: [{ label: "Экосистем", href: "/mind/explore", group: "practice" }],
-  },
-  {
-    id: "simpleOrganization",
-    label: "Байгууллага",
-    icon: Building2,
-    items: [{ label: "Байгууллага", href: "/mind/organization", group: "practice" }],
+    id: "assessmentHub",
+    label: "Танин мэдэх, үнэлгээ",
+    icon: ClipboardList,
+    items: [
+      {
+        label: "Танин мэдэх, үнэлгээ",
+        href: "/assessments",
+        group: "practice",
+      },
+    ],
   },
   {
     id: "simpleEmotionalEducation",
@@ -323,7 +318,7 @@ export const SIMPLE_MENUS: MenuConfig[] = [
     items: [
       {
         label: "Сэтгэлийн боловсрол",
-        href: "/mind/emotional-education",
+        href: "/mind/emotional-education/practice",
         group: "practice",
       },
     ],
@@ -331,7 +326,7 @@ export const SIMPLE_MENUS: MenuConfig[] = [
   {
     id: "simpleProgram",
     label: "Хөтөлбөрүүд",
-    icon: GraduationCap,
+    icon: Layers,
     items: [
       {
         label: "Хөтөлбөрүүд",
@@ -341,13 +336,31 @@ export const SIMPLE_MENUS: MenuConfig[] = [
     ],
   },
   {
-    id: "simpleTraining",
-    label: "Сургалт",
+    id: "trainingLibrary",
+    label: "Сургалтууд",
     icon: GraduationCap,
+    items: [{ label: "Сургалтууд", href: "/mind/training", group: "practice" }],
+  },
+  {
+    id: "personalGoals",
+    label: "Миний зорилго",
+    icon: Target,
     items: [
       {
-        label: "Сургалт",
-        href: "/mind/training",
+        label: "Миний зорилго",
+        href: "/mind/purpose/goal-planner",
+        group: "practice",
+      },
+    ],
+  },
+  {
+    id: "dailyMood",
+    label: "Сэтгэл санаа",
+    icon: HeartHandshake,
+    items: [
+      {
+        label: "Сэтгэл санаа",
+        href: "/mind/emotion/control/daily-check",
         group: "practice",
       },
     ],
@@ -373,25 +386,38 @@ export const SIMPLE_MENUS: MenuConfig[] = [
     ],
   },
   {
-    id: "simpleTest",
-    label: "Тестүүд",
-    icon: ClipboardList,
-    items: [
-      {
-        label: "Тестүүд",
-        href: "/mind/relations/tests",
-        matchHref: "/mind/relations/tests",
-        group: "practice",
-      },
-    ],
-  },
-  {
     id: "simpleNotes",
     label: "Миний тэмдэглэл",
     icon: NotebookPen,
     items: [
       { label: "Миний тэмдэглэл", href: "/mind/ebooks", group: "practice" },
     ],
+  },
+  {
+    id: "simpleOrganization",
+    label: "Байгууллага",
+    icon: Building2,
+    items: [
+      { label: "Байгууллага", href: "/mind/organization", group: "practice" },
+    ],
+  },
+  {
+    id: "simpleCertificates",
+    label: "Миний сертификат",
+    icon: GraduationCap,
+    items: [
+      {
+        label: "Миний сертификат",
+        href: "/mind/certificates",
+        group: "practice",
+      },
+    ],
+  },
+  {
+    id: "simpleEcosystem",
+    label: "Экосистем",
+    icon: Globe,
+    items: [{ label: "Экосистем", href: "/mind/explore", group: "practice" }],
   },
   {
     id: "simpleOnlinePsychologist",

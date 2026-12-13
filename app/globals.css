@@ -111,7 +111,7 @@
 
 /* define theme */
 @theme {
-  --font-sans: var(--font-geist), "Noto Sans", "Arial", sans-serif;
+  --font-sans: var(--font-geist-sans), "Noto Sans", "Arial", sans-serif;
   --font-mono: var(--font-geist-mono);
 
   --breakpoint-toast-mobile: 600px;

@@ -374,6 +374,7 @@ export const combinedAssessmentConclusionSchema = z.object({
 
 export const programDefinitionSchema = z
   .object({
+    intake: z.array(z.object({code:z.string().regex(/^[a-z][a-z0-9_]{1,60}$/),required:z.boolean()})).max(40).optional(),
     schemaVersion: z.literal(PROGRAM_DEFINITION_SCHEMA_VERSION),
     contentType: z.enum(programContentTypes).default("PROGRAM"),
     locale: z.enum(["mn", "en", "ru", "ja", "ko"]).default("mn"),

@@ -5,7 +5,7 @@ import {
   issuePasswordResetToken,
 } from "@/lib/db/queries";
 import { logger, serializeError } from "@/lib/logger";
-import { resend } from "./resend";
+import { getResend } from "./resend";
 
 const FROM =
   process.env.RESEND_FROM_EMAIL ?? "Oyunsanaa <no-reply@chat.oyunsanaa.com>";
@@ -40,7 +40,7 @@ export async function requestPasswordReset(email: string): Promise<void> {
 
   try {
     const resetUrl = `${getAppOrigin()}/reset-password?token=${encodeURIComponent(issued.token)}`;
-    const result = await resend.emails.send({
+    const result = await getResend().emails.send({
       from: FROM,
       to: issued.email,
       subject: "Оюунсанаа • Нууц үг сэргээх",
@@ -70,7 +70,7 @@ export async function requestPasswordReset(email: string): Promise<void> {
 }
 
 export async function sendPasswordChangedEmail(email: string): Promise<void> {
-  const result = await resend.emails.send({
+  const result = await getResend().emails.send({
     from: FROM,
     to: email,
     subject: "Оюунсанаа • Нууц үг шинэчлэгдлээ",
