@@ -1,0 +1,86 @@
+name: Production preflight evidence
+on:
+  push:
+    branches: [ops/production-preflight-evidence]
+    paths: ['.github/workflows/production-preflight-evidence.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Inspect production over existing SSH connection
+        id: ssh
+        uses: appleboy/ssh-action@v1.2.5
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          capture_stdout: true
+          port: 22
+          command_timeout: 3m
+          script: |
+            set -eu
+            echo "SSH connection established."
+            test -S "${PM2_HOME:-$HOME/.pm2}/rpc.sock" || { echo "Production PM2 socket missing."; exit 1; }
+            node <<'NODE'
+            const {execFileSync} = require('node:child_process');
+            const fs = require('node:fs');
+            const {join} = require('node:path');
+            function inspect(){
+              const apps=JSON.parse(execFileSync('pm2',['jlist'],{stdio:['ignore','pipe','ignore']}));
+              const app=apps.find(app=>app.name==='oyunsanaa-chat'&&app.pm2_env?.status==='online');
+              if(!app)throw Error('Expected production process is not online.');
+              const cwd=app.pm2_env.pm_cwd;
+              const git=(...args)=>execFileSync('git',['--no-optional-locks',...args],{cwd,encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim();
+              console.log('Commit:',git('rev-parse','HEAD'));
+              console.log('Branch:',git('branch','--show-current'));
+              console.log('Worktree clean:',git('status','--porcelain','--untracked-files=no')==='');
+              console.log('Build artifact present:',fs.existsSync(join(cwd,'.next/BUILD_ID')));
+              console.log('Free space KiB:',execFileSync('df',['-Pk',cwd],{encoding:'utf8'}).trim().split('\n').at(-1).trim().split(/\s+/)[3]);
+              for(const tool of ['psql','pg_dump','pg_restore','createdb','dropdb']){
+                try{console.log(execFileSync(tool,['--version'],{encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim())}
+                catch{console.log(tool+': unavailable')}
+              }
+              const running=Object.fromEntries(fs.readFileSync('/proc/'+app.pid+'/environ','utf8').split('\0').filter(s=>s.includes('=')).map(s=>[s.slice(0,s.indexOf('=')),s.slice(s.indexOf('=')+1)]));
+              let url=running['POSTGRES_URL']||app.pm2_env.env?.['POSTGRES_URL']||app.pm2_env['POSTGRES_URL'];
+              if(!url){
+                process.chdir(cwd);
+                const load=require(require.resolve('@next/env',{paths:[cwd]})).loadEnvConfig;
+                load(cwd,false,{info(){},error(){}});
+                url=process.env['POSTGRES_URL'];
+              }
+              if(!url)throw Error('Database URI unavailable from running process or deployed configuration.');
+              const db=new URL(url);
+              const env={...process.env,PGHOST:db.hostname,PGPORT:db.port||'5432',PGUSER:decodeURIComponent(db.username),
+                PGPASSWORD:decodeURIComponent(db.password),PGDATABASE:decodeURIComponent(db.pathname.slice(1)),
+                PGCONNECT_TIMEOUT:'8',PGOPTIONS:'-c default_transaction_read_only=on -c statement_timeout=8000'};
+              if(db.searchParams.has('sslmode')) env.PGSSLMODE=db.searchParams.get('sslmode');
+              function sql(query){
+                try{return execFileSync('psql',['-X','-v','ON_ERROR_STOP=1','-Atc',query],{env,encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim()}
+                catch{throw Error('PostgreSQL read-only probe failed. Inspect connectivity, permissions and client availability.')}
+              }
+              console.log('Database identity matches expected:',sql("SELECT current_database() = 'oyunsanaa'"));
+              console.log('PostgreSQL server:',sql('SHOW server_version'));
+              const has=sql("SELECT to_regclass('drizzle.__drizzle_migrations') IS NOT NULL");
+              console.log('Drizzle journal present:',has);
+              if(has==='t') console.log('Latest Drizzle journal entry:',sql('SELECT created_at,hash FROM drizzle.__drizzle_migrations ORDER BY created_at DESC LIMIT 1'));
+            }
+            try{inspect()}catch(e){
+              console.error('Preflight stopped:', e.code || (e.constructor===Error? e.message:'Unexpected runtime error'));
+              process.exitCode=1;
+            }
+            NODE
+      - name: Expose the read-only evidence in check annotations
+        if: always()
+        uses: actions/github-script@v7
+        env:
+          REMOTE_REPORT: ${{ steps.ssh.outputs.stdout }}
+        with:
+          script: |
+            const allowed = /^(SSH connection established\.|Commit: [a-f0-9]+|Branch: [a-zA-Z0-9/_-]+|Worktree clean: (true|false)|Build artifact present: (true|false)|Free space KiB: [0-9]+|(?:psql|pg_dump|pg_restore|createdb|dropdb) (?:\(PostgreSQL\) [0-9][^\r\n]*|: unavailable)|Database identity matches expected: [tf]|PostgreSQL server: [0-9][^\r\n]*|Drizzle journal present: [tf]|Latest Drizzle journal entry: [0-9]+\|[a-f0-9]+)$/;
+            for (const line of (process.env.REMOTE_REPORT ?? '').split('\n')) {
+              if (allowed.test(line.trim())) core.warning(line.trim());
+            }
