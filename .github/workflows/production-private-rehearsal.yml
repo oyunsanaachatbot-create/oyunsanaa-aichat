@@ -56,7 +56,7 @@ jobs:
               if(!app)throw Error('Expected production process is not online');
               const cwd=app.pm2_env.pm_cwd;
               const remote=run('git',['remote','get-url','origin'],{cwd});
-              if(run('git',['rev-parse','HEAD'],{cwd})!=='6913ffafc8b58c7aa8c8f4484bd5c3e6c8d7fe0c')
+              if(run('git',['rev-parse','HEAD'],{cwd})!=='2abd1bec86d9b66f22c3a4923e505a6269e5e759')
                 throw Error('Running checkout changed since release comparison');
               if(run('git',['--no-optional-locks','status','--porcelain','--untracked-files=no'],{cwd}))
                 throw Error('Tracked production files contain local changes');
@@ -126,8 +126,8 @@ jobs:
 
               step='locate exact release candidate';
               const work=fs.mkdtempSync(p.join(dir,'candidate-'));
-              run('git',['clone','--quiet','--single-branch','--branch','fix/chat-main-menu',remote,work]);
-              if(run('git',['rev-parse','HEAD'],{cwd:work})!=='2abd1bec86d9b66f22c3a4923e505a6269e5e759')
+              run('git',['clone','--quiet','--single-branch','--branch','fix/chat-booking-footer',remote,work]);
+              if(run('git',['rev-parse','HEAD'],{cwd:work})!=='a80b731d45a5328c91a8406221fd6a5dcbeea3fa')
                 throw Error('Release branch changed during backup');
               for(let attempt=1;attempt<=2;attempt++){
                 for(const file of ['0033_audit_run_integrity.sql', '0034_goal_logs.sql']){
