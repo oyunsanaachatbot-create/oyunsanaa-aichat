@@ -57,7 +57,7 @@ const KIND_PATTERNS: [RegExp, PlatformCatalogKind[]][] = [
     /хөтөлбөр|сургалт|курс|хичээл|вебинар|семинар|лекц|program|training|course/iu,
     ["PROGRAM", "TRAINING"],
   ],
-  [/тест|тэст|сорил|асуумж|test/iu, ["TEST"]],
+  [/үнэлгээ|тест|тэст|сорил|асуумж|test/iu, ["TEST"]],
   [/судалгаа|research/iu, ["RESEARCH"]],
   [/нийтлэл|article/iu, ["ARTICLE"]],
   [

@@ -9,6 +9,7 @@ import {
   Search,
 } from "lucide-react";
 import Link from "next/link";
+import { useParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import LatestResults from "@/components/apps/relations/tests/LatestResults";
@@ -23,7 +24,10 @@ import { useLocale, useT } from "@/lib/i18n/provider";
 export default function RelationsTestsPage() {
   const copy = useT();
   const locale = useLocale();
-  const [selectedSlug, setSelectedSlug] = useState<string | null>(null);
+  const { slug } = useParams<{ slug?: string }>();
+  const [selectedSlug, setSelectedSlug] = useState<string | null>(() =>
+    TESTS.find((test) => test.slug === slug)?.slug ?? null
+  );
   const [resultsRefreshKey, setResultsRefreshKey] = useState(0);
   const [readResult, setReadResult] = useState<LatestTestResult | null>(null);
   const [query, setQuery] = useState("");

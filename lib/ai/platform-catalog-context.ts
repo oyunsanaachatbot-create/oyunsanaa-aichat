@@ -10,6 +10,8 @@ import type { SpecializedPromptIntent } from "@/lib/ai/prompt-intent";
 import { getSql } from "@/lib/db/pgClient";
 import { resolveRecommendationHref } from "@/lib/taxonomy/recommendations";
 
+import { assessmentSuggestions } from "./assessment-catalog";
+
 const CANDIDATE_LIMIT = 200;
 
 type CatalogRow = {
@@ -37,7 +39,17 @@ export async function buildPlatformCatalogContext({
 }): Promise<string> {
   const kinds = requestedCatalogKinds({ intent, userText });
   const sql = getSql();
-  if (!sql || kinds.length === 0) return "";
+  if (!kinds.length) return "";
+  const tests = kinds.includes("TEST") ? await assessmentSuggestions().catch(() => null) : [];
+  const guidance = tests === null
+    ? "\nҮнэлгээний санг шалгах боломжгүй байна. Тест зохиож санал болгохгүй."
+    : kinds.includes("TEST")
+      ? "\nЗөвхөн TEST жагсаалтаас тохирох тестийг санал болго. Тохирох тест байхгүй бол байхгүйг хэл. Стандарт тест бүү зохио."
+      : "";
+  const context = (items: PlatformCatalogItem[]) => boundPlatformCatalogContext(
+    rankCatalogItems([...(tests ?? []), ...items], userText)
+  ) + guidance;
+  if (!sql || kinds.every(kind=>kind==="TEST")) return context([]);
 
   try {
     // Same visibility rule as the in-app recommendations: active catalog
@@ -52,8 +64,18 @@ export async function buildPlatformCatalogContext({
         program.price::int AS price
       FROM "ContentCatalogItem" item
       LEFT JOIN "Program" program ON program."catalogItemId" = item.id
-      WHERE item.status = 'ACTIVE'
+      WHERE item.status = 'ACTIVE' AND item.kind <> 'TEST'
+        AND item."sourceType" NOT IN ('RELATION_TEST','EMOTIONAL_EDUCATION')
         AND (program.id IS NULL OR (program.status = 'PUBLISHED' AND program.audience = 'INDIVIDUAL'))
+        AND NOT EXISTS (
+          SELECT 1 FROM (
+            SELECT definition FROM "ProgramVersion" WHERE "programId" = program.id
+            AND status = 'PUBLISHED' ORDER BY version DESC LIMIT 1
+          ) latest WHERE definition->>'contentType' = 'EMOTIONAL_EDUCATION'
+            OR (coalesce(definition->>'contentType','PROGRAM') = 'PROGRAM'
+              AND jsonb_path_exists(definition, '$.sections[*]')
+              AND NOT jsonb_path_exists(definition, '$.sections[*] ? (!exists(@.type) || @.type != "ASSESSMENT")'))
+        )
         AND item.kind = ANY(ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify(kinds)}::text::jsonb)))
       ORDER BY item."createdAt" DESC, item.id ASC
       LIMIT ${CANDIDATE_LIMIT}
@@ -66,8 +88,8 @@ export async function buildPlatformCatalogContext({
       href: resolveRecommendationHref(row),
       price: row.price,
     }));
-    return boundPlatformCatalogContext(rankCatalogItems(items, userText));
+    return context(items);
   } catch {
-    return "";
+    return context([]);
   }
 }

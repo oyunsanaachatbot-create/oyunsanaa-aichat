@@ -7,7 +7,7 @@ import { fetchAssessment } from "./client";
 export type ParticipantAnswer = { kind:"VALUE"; value:string|string[]|number } | { kind:"NA"|"UNKNOWN" };
 type Answer = ParticipantAnswer;
 type Facet = { code:string; label:string };
-type Item = { id:string; code:string; directions?:string[]; subcategories?:Facet[]; tags?:Facet[]; title:string; description:string; size:string; category:string; ages:string[] };
+type Item = { href?:string; id:string; code:string; directions?:string[]; subcategories?:Facet[]; tags?:Facet[]; title:string; description:string; size:string; category:string; ages:string[] };
 type History = { id:string; assessmentId:string; title:string; assessmentVersion:number; startedAt:string; completedAt:string|null };
 type Info = { id:string; title:string; version:number; description:string; safety:string; subjectRoles:string[]; respondentRoles:string[]; selfAssessment:string; intake:{code:string;required:boolean}[]; ageRequired:boolean };
 export type ParticipantQuestion = { id:string; version:number; prompt:string; description?:string; presentation:string; type:string;
@@ -130,7 +130,7 @@ export function AssessmentParticipant(){
     const controller=new AbortController();
     const signal=controller.signal;
     setLinkedId(new URLSearchParams(window.location.search).get("assessment") ?? "");
-    fetchAssessment<{items:Item[]}>(api,undefined,signal).then(result=>setList(result.items)).catch(reason=>{if(!signal.aborted)setError(reason.message);});
+    fetchAssessment<{items:Item[]}>("/api/assessment-catalog?view=participant",undefined,signal).then(result=>setList(result.items)).catch(reason=>{if(!signal.aborted)setError(reason.message);});
     fetchAssessment<Baseline>("/api/baseline",undefined,signal).then(row=>{
       setBaseline(row);setAgeGroup(current=>current||row.ageGroup||"");
     }).catch(()=>{});
@@ -212,12 +212,13 @@ export function AssessmentParticipant(){
       <ul className="grid gap-3 sm:grid-cols-2">{shown.map(item=><li key={item.id} className={card}>
         <h3 className="font-semibold">{item.title}</h3>
         <p className="my-1 text-sm">{item.description}</p>
-        <p className="my-2 text-xs">{[names[item.size]??item.size,...item.ages.map(age=>names[age]??age)].join(" · ")}</p>
+        <p className="my-2 text-xs">{[names[item.size]??item.size,...item.ages.map(age=>names[age]??age)].filter(Boolean).join(" · ")}</p>
+        {item.href ? <a className={btn} href={new URL(item.href).pathname}>Нээх</a> :
         <button className={btn} disabled={busy} onClick={()=>void work(async()=>{
           const next=await fetchAssessment<Info>(api+"?view=info&id="+item.id);
           setInfo(next);setSubjectRole(next.subjectRoles[0]??"SELF");setRespondentRole(next.respondentRoles[0]??"SELF");
           setSubjectLabel("");setPreviousId("");setConsent(false);setSubjectId("");setValues((next.subjectRoles[0]??"SELF")==="SELF"?baseline?.values??{}:{});setIntakeConsent(false);setRemember(false);
-        })}>Нээх</button>
+        })}>Нээх</button>}
       </li>)}</ul>
     </section>}
     {info && <section className={card}>
