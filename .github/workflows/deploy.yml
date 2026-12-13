@@ -35,11 +35,11 @@ jobs:
             git pull --ff-only origin main-backup
 
             # 2. Install all dependencies (including devDependencies like tsx)
-            npm install
+            pnpm install --frozen-lockfile --prod=false
 
             # Build before running the explicit database step.
-            NODE_OPTIONS=--max-old-space-size=1536 npx --no-install next build
-            CHAT_EXPECTED_DATABASE=oyunsanaa npm run db:migrate
+            NODE_OPTIONS=--max-old-space-size=1536 pnpm exec next build
+            CHAT_EXPECTED_DATABASE=oyunsanaa pnpm run db:migrate
 
             # Restart only after both steps succeed.
             pm2 restart oyunsanaa-chat || pm2 start npm --name "oyunsanaa-chat" -- run start
