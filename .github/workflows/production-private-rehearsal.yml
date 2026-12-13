@@ -1,0 +1,167 @@
+name: Verify backup in a private PostgreSQL cluster
+on:
+  push:
+    branches: [ops/production-private-rehearsal]
+    paths: ['.github/workflows/production-private-rehearsal.yml']
+permissions:
+  contents: read
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Back up the running release, restore to QA and rehearse migration
+        id: ssh
+        uses: appleboy/ssh-action@v1.2.5
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          capture_stdout: true
+          port: 22
+          command_timeout: 30m
+          script: |
+            set -eu
+            test -S "${PM2_HOME:-$HOME/.pm2}/rpc.sock"
+            umask 077
+            node 2>&1 <<'NODE' || true
+            const {execFileSync,spawnSync}=require('node:child_process');
+            const fs=require('node:fs');
+            const p=require('node:path');
+            const crypto=require('node:crypto');
+            let step='identify running application';
+            let cluster;
+            let serverBin;
+            let env;
+            let diagnostic;
+            function run(bin,args,options={}){
+              const err=diagnostic?fs.openSync(diagnostic,'a'):'ignore';
+              let result;
+              try{
+                result=spawnSync(bin,args,{encoding:'utf8',maxBuffer:32*1024*1024,
+                  stdio:['ignore','pipe',err],...options});
+              }finally{if(typeof err==='number')fs.closeSync(err)}
+              if(result.error || result.status!==0) throw Error(bin+' failed ('+(result.error?.code||result.status)+')');
+              return result.stdout.trim();
+            }
+            function sql(query,connection){
+              return run('psql',['-X','-v','ON_ERROR_STOP=1','-Atc',query],{env:connection});
+            }
+            function digest(file){
+              return run('sha256sum',[file]).split(/\s+/)[0];
+            }
+            try{
+              const apps=JSON.parse(run('pm2',['jlist']));
+              const app=apps.find(row=>row.name==='oyunsanaa-chat'&&row.pm2_env?.status==='online');
+              if(!app)throw Error('Expected production process is not online');
+              const cwd=app.pm2_env.pm_cwd;
+              const remote=run('git',['remote','get-url','origin'],{cwd});
+              if(run('git',['rev-parse','HEAD'],{cwd})!=='2171e78c46397eee8be9d4d813dc26cb6f6efced')
+                throw Error('Running checkout changed since release comparison');
+              if(run('git',['--no-optional-locks','status','--porcelain','--untracked-files=no'],{cwd}))
+                throw Error('Tracked production files contain local changes');
+              if(!fs.existsSync(p.join(cwd,'.next/BUILD_ID')))throw Error('Missing Next build');
+
+              step='resolve and verify production database identity';
+              const properties=Object.fromEntries(fs.readFileSync('/proc/'+app.pid+'/environ','utf8').split('\0')
+                .filter(s=>s.includes('=')).map(s=>[s.slice(0,s.indexOf('=')),s.slice(s.indexOf('=')+1)]));
+              let url=properties['POSTGRES_URL']||app.pm2_env.env?.['POSTGRES_URL']||app.pm2_env['POSTGRES_URL'];
+              if(!url){
+                process.chdir(cwd);
+                require(require.resolve('@next/env',{paths:[cwd]})).loadEnvConfig(cwd,false,{info(){},error(){}});
+                url=process.env['POSTGRES_URL'];
+              }
+              if(!url)throw Error('Database configuration unavailable');
+              const db=new URL(url);
+              env={...process.env,PGHOST:db.hostname,PGPORT:db.port||'5432',PGUSER:decodeURIComponent(db.username),
+                PGPASSWORD:decodeURIComponent(db.password),PGDATABASE:decodeURIComponent(db.pathname.slice(1)),PGCONNECT_TIMEOUT:'8'};
+              delete env.PGSERVICE;
+              delete env.PGOPTIONS;
+              if(db.searchParams.has('sslmode'))env.PGSSLMODE=db.searchParams.get('sslmode');
+              const readOnly={...env,PGOPTIONS:'-c default_transaction_read_only=on'};
+              if(sql('SELECT current_database()',readOnly)!=='oyunsanaa')
+                throw Error('Connected database is not oyunsanaa');
+              step='verify existing Drizzle baseline';
+              if(sql("SELECT hash FROM drizzle.__drizzle_migrations WHERE created_at=1790900000000",readOnly)!=='2655ec858f73ab9b7cf3208b3098b33be7e9a81355dca388e04c57daf4e8fd00')
+                throw Error('Drizzle baseline mismatch');
+              step='make private backup directory';
+              const dir=fs.mkdtempSync(p.join(process.env.HOME,'.oyunsanaa-01-05-chat-'));
+              diagnostic=p.join(dir,'diagnostics.log');
+              const archive=p.join(dir,'running-build.tar.gz'),dump=p.join(dir,'production.dump');
+
+              step='back up and validate running checkout and build';
+              run('tar',['-czf',archive,'-C',cwd,'.']);
+              const buildId=run('tar',['-xOzf',archive,'./.next/BUILD_ID']);
+              if(buildId!==fs.readFileSync(p.join(cwd,'.next/BUILD_ID'),'utf8').trim())
+                throw Error('Archived build ID did not match the running release');
+              step='dump and verify production snapshot';
+              run('pg_dump',['-Fc','--no-owner','--no-acl','-f',dump],{env:readOnly});
+              if(fs.statSync(dump).size<1024||!run('pg_restore',['--list',dump]).includes('TABLE DATA'))
+                throw Error('Dump verification failed');
+              fs.writeFileSync(p.join(dir,'SHA256SUMS'),digest(archive)+'  running-build.tar.gz\n'+digest(dump)+'  production.dump\n');
+
+              step='start an isolated PostgreSQL cluster on a private Unix socket';
+              if(process.getuid()!==0)throw Error('Existing SSH account cannot start a disposable postgres cluster');
+              serverBin=fs.readdirSync('/usr/lib/postgresql').sort((a,b)=>Number(b)-Number(a))
+                .map(version=>'/usr/lib/postgresql/'+version+'/bin')
+                .find(bin=>fs.existsSync(p.join(bin,'initdb'))&&fs.existsSync(p.join(bin,'pg_ctl')));
+              if(!serverBin)throw Error('PostgreSQL server utilities unavailable');
+              cluster=fs.mkdtempSync('/tmp/oyun-private-qa-');
+              run('chown',['postgres',cluster]);
+              run('chmod',['700',cluster]);
+              run('runuser',['-u','postgres','--',p.join(serverBin,'initdb'),'-D',p.join(cluster,'data'),'--auth-local=trust','--auth-host=reject']);
+              run('runuser',['-u','postgres','--',p.join(serverBin,'pg_ctl'),'-D',p.join(cluster,'data'),
+                '-l',p.join(cluster,'postgres.log'),'-o',"-c listen_addresses='' -k "+cluster+' -p 56543','-w','start']);
+              const qa='oyun_rehearsal';
+              const isolated={...process.env,PGHOST:cluster,PGPORT:'56543',PGUSER:'postgres',PGDATABASE:'postgres',PGCONNECT_TIMEOUT:'8'};
+              for(const key of ['PGPASSWORD','PGOPTIONS','PGSERVICE','PGSSLMODE','PGHOSTADDR'])delete isolated[key];
+              if(sql('SELECT inet_server_addr() IS NULL',isolated)!=='t')throw Error('Private socket required');
+              run('createdb',['--template=template0',qa],{env:isolated});
+              const qaEnv={...isolated,PGDATABASE:qa};
+              if(sql('SELECT current_database()',qaEnv)!==qa)throw Error('QA database identity mismatch');
+              step='restore dump into the private cluster';
+              run('pg_restore',['--exit-on-error','--no-owner','--no-acl','-d',qa,dump],{env:qaEnv});
+              const count='SELECT count(*) FROM public."User"';
+              const before=sql(count,qaEnv);
+
+              step='locate exact release candidate';
+              const work=fs.mkdtempSync(p.join(dir,'candidate-'));
+              run('git',['clone','--quiet','--single-branch','--branch','release/banks-01-05',remote,work]);
+              if(run('git',['rev-parse','HEAD'],{cwd:work})!=='6913ffafc8b58c7aa8c8f4484bd5c3e6c8d7fe0c')
+                throw Error('Release branch changed during backup');
+              for(let attempt=1;attempt<=2;attempt++){
+                for(const file of ['0033_audit_run_integrity.sql', '0034_goal_logs.sql']){
+                  step='QA migration pass '+attempt+' '+file;
+                  run('psql',['-X','-v','ON_ERROR_STOP=1','-f',p.join(work,'lib/db/migrations',file)],{env:qaEnv});
+                }
+              }
+              if(sql(count,qaEnv)!==before)throw Error('User count changed during QA migration');
+              console.log('QA_RESULT PASS: archive verified; restored; migration replay passed twice.');
+            }catch(e){
+              console.log('QA_RESULT FAIL: '+step+'; '+(e.code||e.message));
+            }finally{
+              if(cluster&&/^\/tmp\/oyun-private-qa-[a-zA-Z0-9]+$/.test(cluster)){
+                const data=p.join(cluster,'data');
+                try{
+                  if(fs.existsSync(p.join(data,'postmaster.pid'))){
+                    run('runuser',['-u','postgres','--',p.join(serverBin,'pg_ctl'),'-D',data,'-m','fast','-w','stop']);
+                  }
+                  fs.rmSync(cluster,{recursive:true,force:true});
+                  console.log('QA_CLEANUP PASS');
+                }catch{console.log('QA_CLEANUP FAIL: private cluster cleanup needs review.')}
+              }
+            }
+            NODE
+      - name: Require backup restore and migration evidence
+        uses: actions/github-script@v7
+        env:
+          REMOTE_REPORT: ${{ steps.ssh.outputs.stdout }}
+        with:
+          script: |
+            const lines=(process.env.REMOTE_REPORT ?? '').split('\n').map(line=>line.trim());
+            const result=lines.find(line=>line.startsWith('QA_RESULT '));
+            if (!result?.startsWith('QA_RESULT PASS:') || !lines.includes('QA_CLEANUP PASS')) {
+              core.setFailed(result?.slice(0,240) ?? 'The remote rehearsal produced no verified result.');
+            } else {
+              core.warning(result);
+            }
