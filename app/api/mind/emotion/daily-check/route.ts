@@ -4,6 +4,7 @@ import { getPgAdmin } from "@/lib/db/pgClient";
 
 type Level = "Green" | "Yellow" | "Orange" | "Red";
 type TrendItem = { check_date: string; score: number; level: Level };
+type TrendRow = { check_date: Date | string; score: number | null; level: Level | null };
 
 function clamp(n: number, min: number, max: number) {
   return Math.max(min, Math.min(max, n));
@@ -36,17 +37,33 @@ function pointsFor(id: string, table: Record<string, number>, fallback = 3) {
  */
 function computeScore(answers: Record<string, string[]>) {
   // 1) mood (сайн -> 5, муу -> 1)
-  const mood = pointsFor(pick1(answers, "mood"), { m5: 5, m4: 4, m3: 3, m2: 2, m1: 1 }, 3);
+  const mood = pointsFor(
+    pick1(answers, "mood"),
+    { m5: 5, m4: 4, m3: 3, m2: 2, m1: 1 },
+    3
+  );
 
   // 2) impact (энд "маш их нөлөөлсөн" = стресс их => муу)
   // i1..i5 чинь UI дээрээ тийм дарааллаар байгаагаас үл хамаараад ЭНД ингэж оноо өгнө:
-  const impact = pointsFor(pick1(answers, "impact"), { i1: 1, i2: 2, i3: 3, i4: 4, i5: 5 }, 3);
+  const impact = pointsFor(
+    pick1(answers, "impact"),
+    { i1: 1, i2: 2, i3: 3, i4: 4, i5: 5 },
+    3
+  );
 
   // 3) body (тайван=5, ядарсан=1)
-  const body = pointsFor(pick1(answers, "body"), { b1: 5, b2: 4, b4: 3, b3: 2, b5: 1 }, 3);
+  const body = pointsFor(
+    pick1(answers, "body"),
+    { b1: 5, b2: 4, b4: 3, b3: 2, b5: 1 },
+    3
+  );
 
   // 4) energy (эрч хүч=5, маш ядарсан=1)
-  const energy = pointsFor(pick1(answers, "energy"), { e5: 5, e4: 4, e3: 3, e2: 2, e1: 1 }, 3);
+  const energy = pointsFor(
+    pick1(answers, "energy"),
+    { e5: 5, e4: 4, e3: 3, e2: 2, e1: 1 },
+    3
+  );
 
   // 5) feelings (multi) — НЭМЭХГҮЙ, ДУНДАЖЛАХ
   // Сайн мэдрэмжүүд өндөр, хүнд мэдрэмжүүд бага оноо
@@ -76,12 +93,16 @@ function computeScore(answers: Record<string, string[]>) {
 
   // 6) finish (single) — багахан “өөрийгөө дэмжих” бонус
   // (Гэхдээ хэт их нөлөөлүүлэхгүй)
-  const finish = pointsFor(pick1(answers, "finish"), { a2: 4, a1: 5, a4: 4, a3: 4, a5: 5 }, 4);
+  const finish = pointsFor(
+    pick1(answers, "finish"),
+    { a2: 4, a1: 5, a4: 4, a3: 4, a5: 5 },
+    4
+  );
 
   // ---------- ЖИН (weights) ----------
   // mood/impact/body/energy хамгийн гол
   const wMood = 0.24;
-  const wImpact = 0.20;
+  const wImpact = 0.2;
   const wBody = 0.18;
   const wEnergy = 0.18;
   const wFeel = 0.16;
@@ -102,27 +123,30 @@ function computeScore(answers: Record<string, string[]>) {
   return clamp(score100, 0, 100);
 }
 
-const supabase = getPgAdmin();
 const TABLE = "daily_emotion_checks";
 
 // ---------------- GET ----------------
 export async function GET() {
   const session = await auth();
   const userId = session?.user?.id;
-  if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!userId)
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const { data, error } = await supabase
-    .from(TABLE)
+  const { data, error } = await getPgAdmin()
+    .from<TrendRow>(TABLE)
     .select("check_date, score, level")
     .eq("user_id", userId)
     .order("check_date", { ascending: true });
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error)
+    return NextResponse.json({ error: error.message }, { status: 500 });
 
-  const items: TrendItem[] = (data ?? []).map((r: any) => ({
-    check_date: String(r.check_date),
-    score: Number(r.score ?? 0),
-    level: (r.level as Level) ?? levelFromScore(Number(r.score ?? 0)),
+  const items: TrendItem[] = (data ?? []).map((row) => ({
+    check_date: row.check_date instanceof Date
+      ? row.check_date.toISOString().slice(0, 10)
+      : row.check_date,
+    score: Number(row.score ?? 0),
+    level: row.level ?? levelFromScore(Number(row.score ?? 0)),
   }));
 
   return NextResponse.json({ items });
@@ -132,7 +156,8 @@ export async function GET() {
 export async function POST(req: Request) {
   const session = await auth();
   const userId = session?.user?.id;
-  if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!userId)
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   let body: any = null;
   try {
@@ -144,16 +169,23 @@ export async function POST(req: Request) {
   const check_date = body?.check_date as string | undefined;
   const answers = (body?.answers ?? {}) as Record<string, string[]>;
 
-  if (!check_date) return NextResponse.json({ error: "check_date is required" }, { status: 400 });
+  if (!check_date)
+    return NextResponse.json(
+      { error: "check_date is required" },
+      { status: 400 }
+    );
 
   const moodChoice = pick1(answers, "mood");
   const energyChoice = pick1(answers, "energy");
   const impactChoice = pick1(answers, "impact");
 
   // ✅ UI дээр хоосон бол 400
-  if (!moodChoice) return NextResponse.json({ error: "mood is required" }, { status: 400 });
-  if (!energyChoice) return NextResponse.json({ error: "energy is required" }, { status: 400 });
-  if (!impactChoice) return NextResponse.json({ error: "impact is required" }, { status: 400 });
+  if (!moodChoice)
+    return NextResponse.json({ error: "mood is required" }, { status: 400 });
+  if (!energyChoice)
+    return NextResponse.json({ error: "energy is required" }, { status: 400 });
+  if (!impactChoice)
+    return NextResponse.json({ error: "impact is required" }, { status: 400 });
 
   // ✅ шинэ бодит score
   const score = computeScore(answers);
@@ -171,17 +203,28 @@ export async function POST(req: Request) {
 
   // mood/energy чинь smallint NOT NULL -> 1..5 болгоод хадгална
   row.mood = pointsFor(moodChoice, { m5: 5, m4: 4, m3: 3, m2: 2, m1: 1 }, 3);
-  row.energy = pointsFor(energyChoice, { e5: 5, e4: 4, e3: 3, e2: 2, e1: 1 }, 3);
+  row.energy = pointsFor(
+    energyChoice,
+    { e5: 5, e4: 4, e3: 3, e2: 2, e1: 1 },
+    3
+  );
 
   // stress (NOT NULL) -> impact-оос гаргана (i1 хамгийн их нөлөө = стресс өндөр = 5)
-  row.stress = pointsFor(impactChoice, { i1: 5, i2: 4, i3: 3, i4: 2, i5: 1 }, 3);
+  row.stress = pointsFor(
+    impactChoice,
+    { i1: 5, i2: 4, i3: 3, i4: 2, i5: 1 },
+    3
+  );
 
   // UI дээр асуулт байхгүй тул default (NOT NULL)
   row.anxiety = 3;
   row.sleep_quality = 3;
 
-  const { error } = await supabase.from(TABLE).upsert(row, { onConflict: "user_id,check_date" });
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  const { error } = await getPgAdmin()
+    .from(TABLE)
+    .upsert(row, { onConflict: "user_id,check_date" });
+  if (error)
+    return NextResponse.json({ error: error.message }, { status: 500 });
 
   return NextResponse.json({ score, level, check_date });
 }

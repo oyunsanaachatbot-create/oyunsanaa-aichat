@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   APP_SHELL_TOKENS,
   AppCard,
@@ -89,15 +89,31 @@ export default function HealthQuestionnairePage() {
   const [smoking, setSmoking] = useState("");
   const [sleepHours, setSleepHours] = useState("");
   const [waterLiters, setWaterLiters] = useState("");
+  const [remember, setRemember] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/baseline", { signal: controller.signal }).then(async response => {
+      if (!response.ok) return;
+      const profile = await response.json() as { age: number | null; values: Record<string, unknown> };
+      if (controller.signal.aborted) return;
+      setAge(current => current || (profile.age === null ? "" : String(profile.age)));
+      const { height_cm: height, weight_kg: weight, gender } = profile.values;
+      if (typeof height === "number") setHeightCm(current => current || String(height));
+      if (typeof weight === "number") setWeightKg(current => current || String(weight));
+      if (gender === "Эрэгтэй" || gender === "Эмэгтэй") setSex(gender === "Эрэгтэй" ? "male" : "female");
+    }).catch(() => {});
+    return () => controller.abort();
+  }, []);
 
   const toggleHabit = (id: string) =>
     setHabits((prev) =>
       prev.includes(id) ? prev.filter((h) => h !== id) : [...prev, id]
     );
 
-  const handleSubmit = (e: React.SyntheticEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError(null);
 
@@ -128,6 +144,18 @@ export default function HealthQuestionnairePage() {
       startDate: today,
     };
 
+    if (remember) {
+      try {
+        const response = await fetch("/api/baseline", {
+          method:"POST", headers:{"content-type":"application/json"},
+          body:JSON.stringify({action:"save",consent:true,values:{height_cm:heightN,weight_kg:weightN}}),
+        });
+        if (!response.ok) throw new Error("baseline");
+      } catch {
+        setError("Суурь мэдээлэл хадгалагдсангүй. Дахин оролдоно уу.");
+        return;
+      }
+    }
     saveHealthProgram({ input, targets: computeHealthTargets(input) });
     setDone(true);
   };
@@ -393,7 +421,8 @@ export default function HealthQuestionnairePage() {
           </div>
         </AppCard>
 
-        <Button className="w-full" type="submit">
+        <label className="block text-sm"><input type="checkbox" checked={remember} onChange={event=>setRemember(event.target.checked)}/> Өндөр, жинг дараагийн асуумжид ашиглахаар хадгалах</label>
+          <Button className="w-full" type="submit">
           Тооцоолох →
         </Button>
       </form>

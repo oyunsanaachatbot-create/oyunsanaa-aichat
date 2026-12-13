@@ -1,6 +1,8 @@
 import { sql, type InferSelectModel } from "drizzle-orm";
 import {
   boolean,
+  check,
+  date,
   foreignKey,
   index,
   integer,
@@ -1158,7 +1160,7 @@ export const programPurchase = pgTable(
     programId: uuid("programId").notNull().references(() => program.id, { onDelete: "cascade" }),
     buyerId: uuid("buyerId").notNull().references(() => user.id, { onDelete: "cascade" }),
     amount: integer("amount").notNull(),
-    status: varchar("status", { enum: ["PENDING", "PAID", "CANCELLED"] }).notNull().default("PENDING"),
+    status: varchar("status", { enum: ["PENDING", "INVOICE_CREATING", "PAYMENT_REVIEW", "PAID", "CANCELLED"] }).notNull().default("PENDING"),
     senderInvoiceNo: varchar("senderInvoiceNo", { length: 100 }).notNull(),
     qpayInvoiceId: varchar("qpayInvoiceId", { length: 200 }),
     qpayPaymentId: varchar("qpayPaymentId", { length: 200 }),
@@ -1260,6 +1262,8 @@ export const programRun = pgTable(
     })
       .notNull()
       .default("IN_PROGRESS"),
+    revision: integer("revision").notNull().default(0),
+    assignmentRecipientId: uuid("assignmentRecipientId"),
     currentSectionId: varchar("currentSectionId", { length: 64 }).notNull(),
     responses: jsonb("responses").notNull().default({}),
     result: jsonb("result").notNull().default({}),
@@ -1272,6 +1276,9 @@ export const programRun = pgTable(
       .defaultNow(),
   },
   (table) => ({
+    assignmentUnique: uniqueIndex("ProgramRun_assignment_recipient_key").on(table.assignmentRecipientId),
+    personalActiveUnique: uniqueIndex("ProgramRun_personal_active_key").on(table.userId, table.programId, table.programVersionId).where(sql`${table.status} = 'IN_PROGRESS' AND ${table.organizationContractId} IS NULL AND ${table.assignmentRecipientId} IS NULL`),
+    legacyActiveUnique: uniqueIndex("ProgramRun_legacy_active_key").on(table.userId, table.programId, table.programVersionId, table.organizationContractId).where(sql`${table.status} = 'IN_PROGRESS' AND ${table.organizationContractId} IS NOT NULL AND ${table.assignmentRecipientId} IS NULL`),
     userStatusUpdatedIdx: index("ProgramRun_user_status_updated_idx").on(
       table.userId,
       table.status,
@@ -1604,3 +1611,54 @@ export const organizationSuggestionDecision = pgTable("OrganizationSuggestionDec
   confirmedAt: timestamp("confirmedAt", { withTimezone: true }),
   implementedAt: timestamp("implementedAt", { withTimezone: true }),
 }, (table) => ({ blockUnique: uniqueIndex("OrganizationSuggestionDecision_blockId_key").on(table.blockId) }));
+
+export const aiAnalysisBudget = pgTable("AiAnalysisBudget", {
+  userId: uuid("userId").notNull().references(() => user.id, { onDelete: "cascade" }),
+  day: varchar("day", { length: 10 }).notNull(),
+  requests: integer("requests").notNull().default(0),
+}, (table) => ({ key: primaryKey({ columns: [table.userId, table.day] }) }));
+
+// Legacy goal planner tables are now tracked so fresh databases also support logs.
+export const goalSession = pgTable("goal_sessions", {
+  id: uuid("id").primaryKey().notNull().defaultRandom(),
+  userId: uuid("user_id").notNull(),
+  title: text("title").notNull().default("Зорилгын багц"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const goalItem = pgTable("goal_items", {
+  id: uuid("id").primaryKey().notNull().defaultRandom(),
+  sessionId: uuid("session_id").notNull(),
+  userId: uuid("user_id").notNull(),
+  goalText: text("goal_text").notNull(),
+  category: text("category"),
+  priority: integer("priority").notNull().default(3),
+  targetDate: date("target_date"),
+  status: text("status").notNull().default("draft"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  goalType: text("goal_type"),
+  startDate: date("start_date"),
+  endDate: date("end_date"),
+  description: text("description"),
+  effortUnit: text("effort_unit").default("Өдөрт"),
+  effortHours: integer("effort_hours").default(0),
+  effortMinutes: integer("effort_minutes").default(0),
+  frequency: integer("frequency").array(),
+  localId: text("local_id"),
+  completedDays: integer("completed_days").notNull().default(0),
+}, (table) => ({
+  session: foreignKey({ name: "goal_items_session_id_fkey", columns: [table.sessionId], foreignColumns: [goalSession.id] }).onDelete("cascade"),
+}));
+
+export const goalLog = pgTable("goal_logs", {
+  id: uuid("id").primaryKey().notNull().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  goalId: uuid("goal_id").notNull().references(() => goalItem.id, { onDelete: "cascade" }),
+  logDate: date("log_date").notNull(),
+  minutes: integer("minutes").notNull().default(0),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  userDate: index("goal_logs_user_date_idx").on(table.userId, table.logDate, table.createdAt),
+  minutesRange: check("goal_logs_minutes_range", sql`${table.minutes} >= 0 AND ${table.minutes} <= 1440`),
+}));

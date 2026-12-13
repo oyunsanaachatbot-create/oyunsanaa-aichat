@@ -1,5 +1,13 @@
 "use client";
 
+import { ProgramIntake } from "@/lib/assessment-bank/program-intake";
+
+import { programCompletionPercent } from "@/lib/programs/question-interactions";
+
+import { QuestionField } from "./question-input";
+
+import { useProgramRunWriter } from "@/hooks/use-program-run-writer";
+
 import { Check, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -20,7 +28,6 @@ import {
   type AssessmentHistory,
   type ProgramAnswer,
   type ProgramDefinition,
-  type ProgramQuestion,
   type ProgramRecommendation,
   type ProgramResponses,
   type TrainingMaterial,
@@ -33,6 +40,7 @@ import {
 
 type ServerRun = {
   id: string;
+  revision?: number;
   currentSectionId: string;
   responses: ProgramResponses;
   status: "IN_PROGRESS" | "COMPLETED" | "ABANDONED";
@@ -330,118 +338,6 @@ const TYPE_LABELS: Record<
   HELP: "Тусламж",
 };
 
-function QuestionField({
-  answer,
-  onChange,
-  question,
-}: {
-  answer: ProgramAnswer | undefined;
-  onChange: (value: ProgramAnswer | undefined) => void;
-  question: ProgramQuestion;
-}) {
-  const id = `program-question-${question.id}`;
-
-  if (question.type === "TEXT" || question.type === "SCENARIO") {
-    return (
-      <TextArea
-        id={id}
-        onChange={(event) => onChange(event.target.value)}
-        placeholder="Бодлоо чөлөөтэй бичээрэй…"
-        required={question.required}
-        rows={4}
-        value={typeof answer === "string" ? answer : ""}
-      />
-    );
-  }
-
-  if (question.type === "NUMBER") {
-    return (
-      <input
-        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-blue-400"
-        id={id}
-        max={question.max}
-        min={question.min}
-        onChange={(event) => onChange(event.target.value === "" ? undefined : Number(event.target.value))}
-        required={question.required}
-        step={question.step ?? 1}
-        type="number"
-        value={typeof answer === "number" ? answer : ""}
-      />
-    );
-  }
-
-  if (question.type === "SCALE") {
-    const min = question.min ?? 0;
-    const max = question.max ?? 10;
-    const value = typeof answer === "number" ? answer : min;
-    return (
-      <div>
-        <div className="mb-2 flex items-center justify-between text-slate-500 text-xs">
-          <span>{question.minLabel ?? min}</span>
-          <b className="text-lg text-slate-900">{value}</b>
-          <span>{question.maxLabel ?? max}</span>
-        </div>
-        <input
-          className="w-full accent-blue-600"
-          id={id}
-          max={max}
-          min={min}
-          onChange={(event) => onChange(Number(event.target.value))}
-          step={question.step ?? 1}
-          type="range"
-          value={value}
-        />
-      </div>
-    );
-  }
-
-  if (question.type === "SINGLE_CHOICE" || question.type === "TRUE_FALSE") {
-    return (
-      <div className="grid gap-2">
-        {question.options.map((option) => (
-          <label
-            className="flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 hover:bg-slate-50"
-            key={option.id}
-          >
-            <input
-              checked={answer === option.id}
-              name={id}
-              onChange={() => onChange(option.id)}
-              type="radio"
-            />
-            <span className="text-sm">{option.label}</span>
-          </label>
-        ))}
-      </div>
-    );
-  }
-
-  const selected = Array.isArray(answer) ? answer : [];
-  return (
-    <div className="grid gap-2">
-      {question.options.map((option) => (
-        <label
-          className="flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 hover:bg-slate-50"
-          key={option.id}
-        >
-          <input
-            checked={selected.includes(option.id)}
-            onChange={(event) =>
-              onChange(
-                event.target.checked
-                  ? [...selected, option.id]
-                  : selected.filter((item) => item !== option.id)
-              )
-            }
-            type="checkbox"
-          />
-          <span className="text-sm">{option.label}</span>
-        </label>
-      ))}
-    </div>
-  );
-}
-
 export function SectionContent({
   definition,
   excludeExternalKey,
@@ -651,6 +547,7 @@ export function SectionContent({
 }
 
 export function ProgramRunner({ slug, assignmentRecipientId }: { slug: string; assignmentRecipientId?: string }) {
+  const [intakeProgram,setIntakeProgram]=useState("");
   const router = useRouter();
   const [data, setData] = useState<RunPayload | null>(null);
   const [responses, setResponses] = useState<ProgramResponses>({});
@@ -662,6 +559,8 @@ export function ProgramRunner({ slug, assignmentRecipientId }: { slug: string; a
   const [showDayCompleteModal, setShowDayCompleteModal] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const hydrated = useRef(false);
+  const persistence = useProgramRunWriter(slug, data?.run.id, data?.run.revision);
+  const persistRun = persistence.write;
 
   useEffect(() => {
     const load = async () => {
@@ -734,45 +633,13 @@ export function ProgramRunner({ slug, assignmentRecipientId }: { slug: string; a
   }, [crossesDayBoundary, dayCompletedAt, dayLocked, dayUnlockAt]);
 
   useEffect(() => {
-    if (
-      !data ||
-      isEmotionalAssessmentDefinition(data.definition) ||
-      !currentSection ||
-      !hydrated.current ||
-      completed
-    )
-      return;
-    const timer = window.setTimeout(async () => {
-      setSaving(true);
-      try {
-        const response = await fetch(
-          `/api/mind/programs/${encodeURIComponent(slug)}/run`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              mode: "DRAFT",
-              runId: data.run.id,
-              currentSectionId: currentSection.id,
-              responses,
-              assignmentRecipientId,
-            }),
-          }
-        );
-        if (!response.ok) throw new Error("save_failed");
-        setSaved(true);
-        window.setTimeout(() => setSaved(false), 1200);
-      } catch {
-        toast({
-          type: "error",
-          description: "Явцыг хадгалж чадсангүй. Дахин оролдоно уу.",
-        });
-      } finally {
-        setSaving(false);
-      }
-    }, 600);
-    return () => window.clearTimeout(timer);
-  }, [assignmentRecipientId, completed, currentSection, data, responses, slug]);
+    if (!data || isEmotionalAssessmentDefinition(data.definition) || !currentSection || !hydrated.current || completed) return;
+    setSaving(true);
+    persistRun({ mode: "DRAFT", runId: data.run.id, currentSectionId: currentSection.id, responses, assignmentRecipientId })
+      .then(() => { setSaved(true); })
+      .catch(() => { /* The persistent error and retry control retain the edited answers. */ })
+      .finally(() => setSaving(false));
+  }, [assignmentRecipientId, completed, currentSection, data, responses, slug, persistRun]);
 
   if (loadingError) {
     return (
@@ -789,11 +656,16 @@ export function ProgramRunner({ slug, assignmentRecipientId }: { slug: string; a
     );
   }
 
+  if (data.definition.intake?.length && intakeProgram!==slug && !completed && !Object.keys(responses).length) {
+    return <ProgramIntake items={data.definition.intake} onContinue={()=>setIntakeProgram(slug)} />;
+  }
+
   if (isEmotionalAssessmentDefinition(data.definition)) {
     return <EmotionalAssessmentRunner assignmentRecipientId={assignmentRecipientId} initialData={data} slug={slug} />;
   }
 
   const definition = data.definition;
+  const completionPercent = programCompletionPercent(definition, responses, completed);
   const resultScore = scoreProgram(definition, responses);
   const resultSection = definition.sections.find(
     (section) => section.type === "RESULT"
@@ -820,22 +692,11 @@ export function ProgramRunner({ slug, assignmentRecipientId }: { slug: string; a
     }
     if (direction === 1 && crossesDayBoundary) {
       if (!Number.isFinite(dayCompletedAt)) {
-        const nextResponses = { ...responses, [dayCompletedKey]: new Date().toISOString() };
-        setResponses(nextResponses);
         setSaving(true);
         try {
-          const response = await fetch(`/api/mind/programs/${encodeURIComponent(slug)}/run`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              mode: "DRAFT",
-              runId: data.run.id,
-              currentSectionId: currentSection.id,
-              responses: nextResponses,
-              assignmentRecipientId,
-            }),
-          });
-          if (!response.ok) throw new Error("save_failed");
+          const result = await persistRun({ mode: "DRAFT", runId: data.run.id,
+            currentSectionId: currentSection.id, responses, assignmentRecipientId, completeDay: currentDay });
+          if (result?.run?.responses) setResponses(result.run.responses);
           setShowDayCompleteModal(true);
         } catch {
           setResponses(responses);
@@ -868,21 +729,7 @@ export function ProgramRunner({ slug, assignmentRecipientId }: { slug: string; a
     }
     setSaving(true);
     try {
-      const response = await fetch(
-        `/api/mind/programs/${encodeURIComponent(slug)}/run`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            mode: "COMPLETE",
-            runId: data.run.id,
-            currentSectionId: currentSection.id,
-            responses,
-            assignmentRecipientId,
-          }),
-        }
-      );
-      if (!response.ok) throw new Error("complete_failed");
+      await persistRun({ mode: "COMPLETE", runId: data.run.id, currentSectionId: currentSection.id, responses, assignmentRecipientId });
       setCompleted(true);
       toast({ type: "success", description: "Хөтөлбөр амжилттай дууслаа." });
     } catch {
@@ -894,6 +741,9 @@ export function ProgramRunner({ slug, assignmentRecipientId }: { slug: string; a
 
   return (
     <AppCard>
+      {persistence.error && <div role="alert" className="mb-4 rounded-xl bg-red-50 p-4 text-red-800">
+        <p>{persistence.error}</p><button type="button" onClick={() => { persistence.retry().catch(() => undefined); }}>Дахин хадгалах</button>
+      </div>}
       <PageHero
         description={currentSection.subtitle ?? definition.summary}
         eyebrow={<Badge>{dailyMode ? `Өдөр ${currentDay}/${totalDays} · ${TYPE_LABELS[currentSection.type]}` : TYPE_LABELS[currentSection.type]}</Badge>}
@@ -904,21 +754,22 @@ export function ProgramRunner({ slug, assignmentRecipientId }: { slug: string; a
       <nav aria-label="Хөтөлбөрийн явц" className="mb-6">
         <div className="mb-2 flex items-center justify-between text-slate-500 text-xs">
           <span>
-            {sectionIndex + 1} / {definition.sections.length}
+            Хичээл {sectionIndex + 1} / {definition.sections.length} · {completed ? "Дууссан" : "Үргэлжилж байна"}
           </span>
           <span>
-            {saving
+            {saving || persistence.dirty
               ? "Хадгалж байна…"
               : saved
                 ? "Хадгалагдсан"
                 : `v${data.version}`}
           </span>
         </div>
-        <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+        <p className="mb-2 text-xs text-slate-500">Дуусалтын явц {completionPercent}%{completionPercent === 99 ? " · Дуусгах үйлдлээр батална уу" : ""}</p>
+        <div role="progressbar" aria-label="Дуусалтын явц" aria-valuemin={0} aria-valuemax={100} aria-valuenow={completionPercent} className="h-2 overflow-hidden rounded-full bg-slate-100">
           <div
             className="h-full rounded-full bg-blue-600 transition-[width]"
             style={{
-              width: `${((sectionIndex + 1) / definition.sections.length) * 100}%`,
+              width: `${completionPercent}%`,
             }}
           />
         </div>
@@ -989,7 +840,7 @@ export function ProgramRunner({ slug, assignmentRecipientId }: { slug: string; a
           <div className="mt-7 flex items-center justify-between gap-3">
             <button
               className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-4 py-2 font-semibold text-sm disabled:opacity-40"
-              disabled={sectionIndex === 0 || saving}
+              disabled={sectionIndex === 0 || saving || persistence.dirty}
               onClick={() => void move(-1)}
               type="button"
             >
@@ -998,7 +849,7 @@ export function ProgramRunner({ slug, assignmentRecipientId }: { slug: string; a
             {atLastSection ? (
               <button
                 className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 font-semibold text-sm text-white disabled:opacity-50"
-                disabled={saving}
+                disabled={saving || persistence.dirty}
                 onClick={finish}
                 type="button"
               >
@@ -1008,7 +859,7 @@ export function ProgramRunner({ slug, assignmentRecipientId }: { slug: string; a
             ) : (
               <button
                 className="inline-flex items-center gap-1 rounded-xl bg-blue-600 px-4 py-2 font-semibold text-sm text-white disabled:opacity-50"
-                disabled={saving}
+                disabled={saving || persistence.dirty}
                 onClick={() => void move(1)}
                 type="button"
               >

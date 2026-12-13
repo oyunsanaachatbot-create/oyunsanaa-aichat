@@ -1,5 +1,10 @@
 "use client";
 
+import { QuestionField as QuestionInput } from "./question-input";
+import { isQuestionAnswered } from "@/lib/programs/question-interactions";
+
+import { useProgramRunWriter } from "@/hooks/use-program-run-writer";
+
 import { Check, ChevronRight, Loader2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -20,11 +25,11 @@ import {
   Badge,
   PageHero,
   SectionHeading,
-  TextArea,
 } from "@/components/mind/app-shell";
 
 type ServerRun = {
   id: string;
+  revision?: number;
   currentSectionId: string;
   responses: ProgramResponses;
   status: "IN_PROGRESS" | "COMPLETED" | "ABANDONED";
@@ -37,119 +42,14 @@ type AssessmentPayload = {
   assessmentHistory?: AssessmentHistory;
 };
 
-function selectedIds(answer: ProgramAnswer | undefined) {
-  return new Set(
-    Array.isArray(answer) ? answer : typeof answer === "string" ? [answer] : []
-  );
-}
+
 
 function isAnswered(
   question: ProgramQuestion,
   answer: ProgramAnswer | undefined
 ) {
   if (!question.required) return true;
-  if (Array.isArray(answer)) return answer.length > 0;
-  return answer !== undefined && answer !== "";
-}
-
-function QuestionInput({
-  question,
-  answer,
-  onChange,
-}: {
-  question: ProgramQuestion;
-  answer: ProgramAnswer | undefined;
-  onChange: (answer: ProgramAnswer | undefined) => void;
-}) {
-  if (question.type === "TEXT" || question.type === "SCENARIO") {
-    return (
-      <TextArea
-        className="mt-4"
-        onChange={(event) => onChange(event.target.value)}
-        placeholder="Хариултаа бичнэ үү"
-        rows={4}
-        value={typeof answer === "string" ? answer : ""}
-      />
-    );
-  }
-
-  if (question.type === "NUMBER") {
-    return (
-      <input
-        className="mt-4 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-blue-400"
-        max={question.max}
-        min={question.min}
-        onChange={(event) => onChange(event.target.value === "" ? undefined : Number(event.target.value))}
-        step={question.step ?? 1}
-        type="number"
-        value={typeof answer === "number" ? answer : ""}
-      />
-    );
-  }
-
-  if (question.type === "SCALE") {
-    const minimum = question.min ?? 0;
-    const maximum = question.max ?? 10;
-    const value = typeof answer === "number" ? answer : minimum;
-    return (
-      <div className="mt-4 rounded-xl border border-slate-200 bg-white p-4">
-        <div className="mb-3 flex items-center justify-between text-slate-500 text-xs">
-          <span>{question.minLabel ?? minimum}</span>
-          <strong className="rounded-full bg-blue-50 px-3 py-1 text-base text-blue-700">
-            {value}
-          </strong>
-          <span>{question.maxLabel ?? maximum}</span>
-        </div>
-        <input
-          aria-label={question.prompt}
-          className="w-full accent-blue-600"
-          max={maximum}
-          min={minimum}
-          onChange={(event) => onChange(Number(event.target.value))}
-          step={question.step ?? 1}
-          type="range"
-          value={value}
-        />
-      </div>
-    );
-  }
-
-  const multiple = ["MULTIPLE_CHOICE", "ORDERING"].includes(
-    question.type
-  );
-  const selected = selectedIds(answer);
-  return (
-    <div className="mt-4 grid gap-2">
-      {question.options.map((option) => {
-        const checked = selected.has(option.id);
-        return (
-          <label
-            className={`flex cursor-pointer items-start gap-3 rounded-xl border px-4 py-3 text-sm transition ${checked ? "border-blue-500 bg-blue-50" : "border-slate-200 bg-white hover:border-blue-300"}`}
-            key={option.id}
-          >
-            <input
-              checked={checked}
-              className="mt-0.5"
-              name={question.id}
-              onChange={() => {
-                if (multiple) {
-                  onChange(
-                    checked
-                      ? [...selected].filter((id) => id !== option.id)
-                      : [...selected, option.id]
-                  );
-                } else {
-                  onChange(option.id);
-                }
-              }}
-              type={multiple ? "checkbox" : "radio"}
-            />
-            <span>{option.label}</span>
-          </label>
-        );
-      })}
-    </div>
-  );
+  return isQuestionAnswered(question, answer);
 }
 
 export function EmotionalAssessmentRunner({
@@ -196,6 +96,8 @@ export function EmotionalAssessmentRunner({
   );
   const [saving, setSaving] = useState(false);
   const hydrated = useRef(false);
+  const persistence = useProgramRunWriter(slug, initialData.run.id, initialData.run.revision);
+  const persistRun = persistence.write;
 
   const assessmentSections = useMemo(
     () =>
@@ -241,35 +143,11 @@ export function EmotionalAssessmentRunner({
 
   useEffect(() => {
     if (!hydrated.current || completed || !section) return;
-    const timer = window.setTimeout(async () => {
-      setSaving(true);
-      try {
-        const response = await fetch(
-          `/api/mind/programs/${encodeURIComponent(slug)}/run`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              mode: "DRAFT",
-              runId: initialData.run.id,
-              currentSectionId: section.id,
-              responses,
-              assignmentRecipientId,
-            }),
-          }
-        );
-        if (!response.ok) throw new Error("save_failed");
-      } catch {
-        toast({
-          type: "error",
-          description: "Явцыг хадгалж чадсангүй. Дахин оролдоно уу.",
-        });
-      } finally {
-        setSaving(false);
-      }
-    }, 600);
-    return () => window.clearTimeout(timer);
-  }, [assignmentRecipientId, completed, initialData.run.id, responses, section, slug]);
+    setSaving(true);
+    persistRun({ mode: "DRAFT", runId: initialData.run.id, currentSectionId: section.id, responses, assignmentRecipientId })
+      .catch(() => { /* The persistent error and retry control retain the edited answers. */ })
+      .finally(() => setSaving(false));
+  }, [assignmentRecipientId, completed, initialData.run.id, responses, section, slug, persistRun]);
 
   useEffect(() => {
     hydrated.current = true;
@@ -295,21 +173,7 @@ export function EmotionalAssessmentRunner({
   const complete = async () => {
     setSaving(true);
     try {
-      const response = await fetch(
-        `/api/mind/programs/${encodeURIComponent(slug)}/run`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            mode: "COMPLETE",
-            runId: initialData.run.id,
-            currentSectionId: section?.id ?? root?.id ?? "",
-            responses,
-            assignmentRecipientId,
-          }),
-        }
-      );
-      if (!response.ok) throw new Error("complete_failed");
+      await persistRun({ mode: "COMPLETE", runId: initialData.run.id, currentSectionId: section?.id ?? root?.id ?? "", responses, assignmentRecipientId });
       setCompleted(true);
       toast({ type: "success", description: "Хөтөлбөр амжилттай дууслаа." });
     } catch {
@@ -384,6 +248,9 @@ export function EmotionalAssessmentRunner({
 
   return (
     <AppCard>
+      {persistence.error && <div role="alert" className="mb-4 rounded-xl bg-red-50 p-4 text-red-800">
+        <p>{persistence.error}</p><button type="button" onClick={() => { persistence.retry().catch(() => undefined); }}>Дахин хадгалах</button>
+      </div>}
       <PageHero
         description={definition.summary}
         eyebrow={<Badge>Сэтгэлийн боловсрол · v{version}</Badge>}
@@ -490,7 +357,7 @@ export function EmotionalAssessmentRunner({
           )}
           <button
             className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 font-semibold text-sm text-white hover:bg-blue-700 disabled:opacity-50"
-            disabled={saving}
+            disabled={saving || persistence.dirty}
             onClick={advance}
             type="button"
           >

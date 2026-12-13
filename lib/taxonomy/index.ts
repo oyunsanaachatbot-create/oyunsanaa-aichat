@@ -1,3 +1,5 @@
+import previousTaxonomy from "./previous-taxonomy.json";
+import { UNIFIED_TAXONOMY, UNIFIED_PROFESSIONAL_TAXONOMY, SEARCH_TAG_HINTS, ageTagLabels } from "./unified";
 import taxonomyJson from "./taxonomy.json" with { type: "json" };
 import professionalTaxonomyJson from "./professional-taxonomy.json" with { type: "json" };
 
@@ -27,11 +29,10 @@ export type TaxonomyAssignment = {
   additionalTagKeys: string[];
 };
 
-// e/p codes keep this catalog separate from the old numeric category codes.
-// Existing content keeps its stored assignment until an editor reclassifies it.
-export const TAXONOMY = taxonomyJson as TaxonomyCategory[];
-export const PROFESSIONAL_TAXONOMY = professionalTaxonomyJson as ProfessionalTaxonomyCategory[];
-export const TAXONOMY_GROUPS = ["Сэтгэлийн боловсролоор"] as const;
+// New choices use one uploaded bank. Legacy JSON is read-only lookup for saved assignments.
+export const TAXONOMY: TaxonomyCategory[] = UNIFIED_TAXONOMY;
+export const PROFESSIONAL_TAXONOMY: ProfessionalTaxonomyCategory[] = UNIFIED_PROFESSIONAL_TAXONOMY;
+export const TAXONOMY_GROUPS = ["Сэдвээр"] as const;
 
 const professionalPlacementsByTag = new Map<string, Array<{ categoryCode: string; subcategoryCode: string }>>();
 for (const category of PROFESSIONAL_TAXONOMY) for (const subcategory of category.subcategories) for (const label of subcategory.tags) {
@@ -68,17 +69,23 @@ for (const category of TAXONOMY) {
   }
 }
 
+for (const row of SEARCH_TAG_HINTS) {
+  const key = normalizeTagKey(row.label);
+  if (!staticTagsByKey.has(key)) staticTagsByKey.set(key, { key, label: row.label });
+}
+
 export function getCategory(code: string) {
-  return categoriesByCode.get(code) ?? null;
+  return categoriesByCode.get(code) ?? (taxonomyJson as TaxonomyCategory[]).find(item => item.code === code) ?? null;
 }
 export function getProfessionalCategory(code: string) {
-  return PROFESSIONAL_TAXONOMY.find((item) => item.code === code) ?? null;
+  return PROFESSIONAL_TAXONOMY.find((item) => item.code === code) ?? (professionalTaxonomyJson as ProfessionalTaxonomyCategory[]).find(item => item.code === code) ?? null;
 }
 export function getSubcategory(code: string) {
-  return subcategoriesByCode.get(code) ?? null;
+  const previous = previousTaxonomy.flatMap(item => item.subcategories).find(item => item.code === code);
+  return subcategoriesByCode.get(code) ?? (previous ? { code: previous.code, name: previous.name, types: [{ name: previous.name, tags: previous.tags }] } : null) ?? (taxonomyJson as TaxonomyCategory[]).flatMap(item => item.subcategories).find(item => item.code === code) ?? null;
 }
 export function getProfessionalSubcategory(code: string) {
-  return PROFESSIONAL_TAXONOMY.flatMap((item) => item.subcategories).find((item) => item.code === code) ?? null;
+  return PROFESSIONAL_TAXONOMY.flatMap((item) => item.subcategories).find((item) => item.code === code) ?? previousTaxonomy.flatMap(item => item.subcategories).find(item => item.code === code) ?? (professionalTaxonomyJson as ProfessionalTaxonomyCategory[]).flatMap(item => item.subcategories).find(item => item.code === code) ?? null;
 }
 export function getTaxonomyType(subcategoryCode: string, name: string) {
   return (
@@ -87,22 +94,25 @@ export function getTaxonomyType(subcategoryCode: string, name: string) {
   );
 }
 export function getStaticTag(key: string) {
-  return staticTagsByKey.get(key) ?? null;
+  const label = previousTaxonomy.flatMap(category => category.subcategories).flatMap(subcategory => subcategory.tags).find(label => normalizeTagKey(label) === key);
+  return staticTagsByKey.get(key) ?? (label ? { key, label } : null);
 }
 export function getStaticTagOptions(subcategoryCode: string, taxonomyType: string) {
   const type = getSubcategory(subcategoryCode)?.types.find((item) => item.name === taxonomyType);
   if (!type) return [];
   return [...new Map(type.tags.map((label) => [normalizeTagKey(label), { key: normalizeTagKey(label), label }])).values()];
 }
-export function getProfessionalTagOptions(subcategoryCode: string) {
+export function getProfessionalTagOptions(subcategoryCode: string, audiences?: readonly string[]) {
   const subcategory = getProfessionalSubcategory(subcategoryCode);
   if (!subcategory) return [];
-  return [...new Map(subcategory.tags.map((label) => [normalizeTagKey(label), { key: normalizeTagKey(label), label }])).values()];
+  return [...new Map((ageTagLabels(audiences, subcategoryCode) ?? subcategory.tags).map((label) => [normalizeTagKey(label), { key: normalizeTagKey(label), label }])).values()];
 }
 export function getProfessionalPlacements(tagKey: string) {
   return professionalPlacementsByTag.get(normalizeTagKey(tagKey)) ?? [];
 }
-export function getAllStaticTagOptions() {
+export function getAllStaticTagOptions(audiences?: readonly string[]) {
+  const labels = ageTagLabels(audiences);
+  if (labels) return labels.map(label => ({ key: normalizeTagKey(label), label })).sort((a,b) => a.label.localeCompare(b.label, "mn"));
   return [...staticTagsByKey.values()].sort((a, b) => a.label.localeCompare(b.label, "mn"));
 }
 export function isTaxonomyPathValid(
@@ -112,9 +122,9 @@ export function isTaxonomyPathValid(
   >
 ) {
   if (value.categoryCode.startsWith("p")) {
-    const category = getProfessionalCategory(value.categoryCode);
+    const category = value.subcategoryCode.includes("n") ? (PROFESSIONAL_TAXONOMY.find(category => category.subcategories.some(subcategory => subcategory.code === value.subcategoryCode)) ?? previousTaxonomy.find(category => category.subcategories.some(subcategory => subcategory.code === value.subcategoryCode))) : (professionalTaxonomyJson as ProfessionalTaxonomyCategory[]).find(item => item.code === value.categoryCode);
     const subcategory = getProfessionalSubcategory(value.subcategoryCode);
-    return Boolean(category?.subcategories.some((item) => item.code === value.subcategoryCode) && subcategory?.name === value.taxonomyType);
+    return Boolean(category?.code === value.categoryCode && category.subcategories.some((item) => item.code === value.subcategoryCode) && subcategory?.name === value.taxonomyType);
   }
   const category = getCategory(value.categoryCode);
   const subcategory = getSubcategory(value.subcategoryCode);
@@ -250,4 +260,9 @@ export function inferTaxonomyFromText(text: string): TaxonomyAssignment | null {
     primaryTagKey: best.key,
     additionalTagKeys: related,
   };
+}
+
+/** An omitted website subject is valid; a partially filled subject is not. */
+export function hasTaxonomyAssignment(value?: TaxonomyAssignment | null) {
+  return Boolean(value && (value.categoryCode || value.subcategoryCode || value.taxonomyType || value.primaryTagKey || value.additionalTagKeys.length));
 }

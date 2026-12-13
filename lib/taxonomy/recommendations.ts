@@ -1,8 +1,10 @@
+import { getEducationCategory } from "@/lib/content/education-categories";
 import "server-only";
 
 import { getSql } from "@/lib/db/pgClient";
-import { getCategory, getStaticTagOptions, inferTaxonomyFromText, type TaxonomyAssignment } from "@/lib/taxonomy";
+import { inferTaxonomyFromText, type TaxonomyAssignment } from "@/lib/taxonomy";
 
+// Cast serialized JSON through text so postgres.js does not JSON-encode the string a second time.
 const HTTPS_URL = /^https:\/\//;
 const TRAILING_SLASH = /\/$/;
 
@@ -40,6 +42,8 @@ export type RecommendationItem = {
   href: string;
   price: number;
   used: boolean;
+  imageUrl?: string | null;
+  programId?: string | null;
 };
 export type RecommendationGroup = {
   kind: ContentKind;
@@ -56,25 +60,26 @@ function groupContentItems(rows: RecommendationItem[]) {
   });
 }
 
-/** Browse published programs in one of the current emotional education categories.
- *
- * Other catalog kinds (training, test, research, article, and tools) are
- * surfaced through recommendation results after a learner finishes content,
- * not on the category landing page.
- */
+/** The existing platform publisher supplies all published content kinds for this direction. */
 export async function getCategoryContent({
   categoryCode,
   userId,
+  subcategoryCode = "",
+  audience = "",
+  packageAudience = "",
+  kind = "",
 }: {
   categoryCode: string;
   userId: string;
+  subcategoryCode?: string;
+  audience?: string;
+  packageAudience?: string;
+  kind?: string;
 }): Promise<RecommendationGroup[]> {
   const db = getSql();
   if (!db) return [];
-  const category = getCategory(categoryCode);
-  const tagKeys = category
-    ? [...new Set(category.subcategories.flatMap((subcategory) => subcategory.types.flatMap((type) => getStaticTagOptions(subcategory.code, type.name).map((tag) => tag.key))))]
-    : [];
+  const section = getEducationCategory(categoryCode);
+  const categoryCodes = section ? [section.code, ...section.legacyCodes] : [categoryCode];
 
   const rows = await db<RecommendationItem[]>`
     SELECT
@@ -85,6 +90,9 @@ export async function getCategoryContent({
       item.title,
       item.summary,
       item.href,
+      program.id AS "programId",
+      COALESCE(NULLIF(published.definition->>'coverImageUrl', ''),
+        NULLIF(published.definition->>'imageUrl', '')) AS "imageUrl",
       COALESCE(program.price, 0)::int AS price,
       EXISTS (
         SELECT 1 FROM "ContentUsage" usage
@@ -92,16 +100,22 @@ export async function getCategoryContent({
       ) AS used
     FROM "ContentCatalogItem" item
     JOIN "Program" program ON program."catalogItemId" = item.id
+    LEFT JOIN LATERAL (
+      SELECT version.definition
+      FROM "ProgramVersion" version
+      WHERE version."programId" = program.id AND version.status = 'PUBLISHED'
+      ORDER BY version.version DESC
+      LIMIT 1
+    ) published ON true
     WHERE item.status = 'ACTIVE'
       AND program.status = 'PUBLISHED'
       AND program.audience = 'INDIVIDUAL'
-      AND item.kind = 'PROGRAM'
-      AND item."sourceType" = 'EMOTIONAL_EDUCATION'
-      AND (
-        item."categoryCode" = ${categoryCode}
-        OR item."primaryTagKey" = ANY(${db.array(tagKeys)}::text[])
-        OR item."additionalTagKeys" && ${db.array(tagKeys)}::text[]
-      )
+      AND (${subcategoryCode} = '' OR item."subcategoryCode" = ${subcategoryCode})
+      AND (${kind} = '' OR item.kind = ${kind})
+      AND (${audience} = '' OR published.definition->'targetAudiences' ? ${audience}
+        OR published.definition->'targetAudiences' ? 'ALL_AGES')
+      AND (${packageAudience} = '' OR published.definition->'targetAudiences' ? ${packageAudience})
+      AND item."categoryCode" = ANY(ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify(categoryCodes)}::text::jsonb)))
     ORDER BY item."createdAt" ASC, item.id ASC
     LIMIT 500
   `;
@@ -143,6 +157,10 @@ export async function getContentRecommendations({
       item.title,
       item.summary,
       item.href,
+      program.id AS "programId",
+      (SELECT COALESCE(NULLIF(version.definition->>'coverImageUrl', ''), NULLIF(version.definition->>'imageUrl', ''))
+       FROM "ProgramVersion" version WHERE version."programId" = program.id AND version.status = 'PUBLISHED'
+       ORDER BY version.version DESC LIMIT 1) AS "imageUrl",
       COALESCE(program.price, 0)::int AS price,
       EXISTS (
         SELECT 1 FROM "ContentUsage" usage
@@ -151,10 +169,11 @@ export async function getContentRecommendations({
     FROM "ContentCatalogItem" item
     LEFT JOIN "Program" program ON program."catalogItemId" = item.id
     WHERE item.status = 'ACTIVE'
+      AND (program.id IS NULL OR (program.status = 'PUBLISHED' AND program.audience = 'INDIVIDUAL'))
       AND (${excludeExternalKey ?? null}::text IS NULL OR item."externalKey" <> ${excludeExternalKey ?? null})
       AND (
-        item."primaryTagKey" = ANY(${db.array(keys)}::text[])
-        OR item."additionalTagKeys" && ${db.array(keys)}::text[]
+        item."primaryTagKey" = ANY(ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify(keys)}::text::jsonb)))
+        OR item."additionalTagKeys" && ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify(keys)}::text::jsonb))
       )
     ORDER BY item."createdAt" ASC, item.id ASC
     LIMIT 300
