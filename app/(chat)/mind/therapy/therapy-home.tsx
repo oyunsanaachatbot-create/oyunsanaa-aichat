@@ -8,7 +8,7 @@ import {
   Muted,
   SectionHeading,
 } from "@/components/mind/app-shell";
-import { isAdminRole } from "@/lib/auth/roles";
+import { canSeeOnlinePsychologistMenu, isAdminRole } from "@/lib/auth/roles";
 import { useT } from "@/lib/i18n/provider";
 import type { ConversationListItem, SchedulingRole } from "@/lib/db/therapy";
 
@@ -77,6 +77,14 @@ export function TherapyHome({
 
   return (
     <AppShell backHref="/" subtitle={th.subtitle} title={th.title} width="4xl">
+      {canSeeOnlinePsychologistMenu(role) && (
+        <div className="mb-4">
+          <Button href="/mind/online-psychologist">
+            {t.menu.items.onlinePsychologist}
+          </Button>
+        </div>
+      )}
+
       {role === null && (
         <EmptyState icon="🔗">
           <span
