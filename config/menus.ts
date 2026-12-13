@@ -15,7 +15,6 @@ import {
   GraduationCap, // 🎓 Сургалт (Хөтөлбөр)
   Brain, // 🧠 Сэтгэлийн боловсрол
   Building2, // 🏢 Байгууллага
-  CalendarCheck,
   MessageCircle,
 } from "lucide-react";
 
@@ -422,14 +421,6 @@ export const SIMPLE_MENUS: MenuConfig[] = [
     icon: MessageCircle,
     items: [
       { label: "Сэтгэл зүйчтэй чатлах", href: "/mind/therapy", group: "practice" },
-    ],
-  },
-  {
-    id: "bookAppointment",
-    label: "Цаг авах",
-    icon: CalendarCheck,
-    items: [
-      { label: "Цаг авах", href: "https://oyunsanaa.com/book", group: "practice" },
     ],
   },
 ];

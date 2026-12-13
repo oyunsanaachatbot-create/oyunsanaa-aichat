@@ -1,6 +1,6 @@
 "use client";
 
-import { Activity, ChevronRight } from "lucide-react";
+import { Activity, CalendarCheck, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { User } from "next-auth";
@@ -416,8 +416,7 @@ export function AppSidebar({
                 {SIMPLE_MENUS.filter(
                   (menu) =>
                     (canViewOnlinePsychologistMenu || menu.id !== "simpleOnlinePsychologist") &&
-                    (canViewOrganizationMenu || menu.id !== "simpleOrganization") &&
-                    (canViewAppointmentCta || menu.id !== "bookAppointment")
+                    (canViewOrganizationMenu || menu.id !== "simpleOrganization")
                 ).map((m: any) => renderSimpleMenuItem(m))}
               </div>
 
@@ -631,6 +630,20 @@ export function AppSidebar({
                 >
                   <Activity className="size-4" />
                   Системийн лог
+                </Link>
+              </div>
+            )}
+
+            {canViewAppointmentCta && (
+              <div className="flex-none px-2 pt-2 pb-1">
+                <Link
+                  className="flex w-full items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-center font-semibold text-sm text-white shadow-sm transition-transform hover:scale-[1.02] active:scale-[0.98]"
+                  href="https://oyunsanaa.com/book"
+                  onClick={closeAll}
+                  style={{ backgroundColor: ACCENT }}
+                >
+                  <CalendarCheck className="size-4" />
+                  {t.sidebar.bookAppointment}
                 </Link>
               </div>
             )}
