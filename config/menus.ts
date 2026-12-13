@@ -15,6 +15,8 @@ import {
   GraduationCap, // 🎓 Сургалт (Хөтөлбөр)
   Brain, // 🧠 Сэтгэлийн боловсрол
   Building2, // 🏢 Байгууллага
+  CalendarCheck,
+  MessageCircle,
 } from "lucide-react";
 
 /* ----------------
@@ -402,24 +404,6 @@ export const SIMPLE_MENUS: MenuConfig[] = [
     ],
   },
   {
-    id: "simpleCertificates",
-    label: "Миний сертификат",
-    icon: GraduationCap,
-    items: [
-      {
-        label: "Миний сертификат",
-        href: "/mind/certificates",
-        group: "practice",
-      },
-    ],
-  },
-  {
-    id: "simpleEcosystem",
-    label: "Экосистем",
-    icon: Globe,
-    items: [{ label: "Экосистем", href: "/mind/explore", group: "practice" }],
-  },
-  {
     id: "simpleOnlinePsychologist",
     label: "Онлайн сэтгэл зүйч",
     icon: Stethoscope,
@@ -430,6 +414,22 @@ export const SIMPLE_MENUS: MenuConfig[] = [
         group: "practice",
         key: "onlinePsychologist",
       },
+    ],
+  },
+  {
+    id: "psychologistChat",
+    label: "Сэтгэл зүйчтэй чатлах",
+    icon: MessageCircle,
+    items: [
+      { label: "Сэтгэл зүйчтэй чатлах", href: "/mind/therapy", group: "practice" },
+    ],
+  },
+  {
+    id: "bookAppointment",
+    label: "Цаг авах",
+    icon: CalendarCheck,
+    items: [
+      { label: "Цаг авах", href: "https://oyunsanaa.com/book", group: "practice" },
     ],
   },
 ];

@@ -1,6 +1,6 @@
 "use client";
 
-import { Activity, CalendarCheck, ChevronRight } from "lucide-react";
+import { Activity, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { User } from "next-auth";
@@ -310,7 +310,9 @@ export function AppSidebar({
           >
             <Icon className="size-4" strokeWidth={1.65} />
           </span>
-          <span className="truncate font-medium">{groupLabel(m)}</span>
+          <span className="truncate font-medium">
+            {m.id === "psychologistChat" ? t.apps.therapy.title : groupLabel(m)}
+          </span>
         </span>
         {app.comingSoon ? (
           <span className="ml-auto shrink-0 rounded-full bg-muted px-1.5 py-0.5 font-normal text-[10px] text-muted-foreground/70">
@@ -414,7 +416,8 @@ export function AppSidebar({
                 {SIMPLE_MENUS.filter(
                   (menu) =>
                     (canViewOnlinePsychologistMenu || menu.id !== "simpleOnlinePsychologist") &&
-                    (canViewOrganizationMenu || menu.id !== "simpleOrganization")
+                    (canViewOrganizationMenu || menu.id !== "simpleOrganization") &&
+                    (canViewAppointmentCta || menu.id !== "bookAppointment")
                 ).map((m: any) => renderSimpleMenuItem(m))}
               </div>
 
@@ -628,21 +631,6 @@ export function AppSidebar({
                 >
                   <Activity className="size-4" />
                   Системийн лог
-                </Link>
-              </div>
-            )}
-
-            {/* CTA: Сэтгэл зүйчээс цаг авах — history-н доор, footer-н дээр, өөр товч шиг */}
-            {canViewAppointmentCta && (
-              <div className="flex-none px-2 pt-2 pb-1">
-                <Link
-                  className="flex w-full items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-center font-semibold text-sm text-white shadow-sm transition-transform hover:scale-[1.02] active:scale-[0.98]"
-                  href="/mind/therapy"
-                  onClick={closeAll}
-                  style={{ backgroundColor: ACCENT }}
-                >
-                  <CalendarCheck className="size-4" />
-                  {t.sidebar.bookAppointment}
                 </Link>
               </div>
             )}
