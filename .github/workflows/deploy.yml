@@ -39,7 +39,7 @@ jobs:
 
             # Build before running the explicit database step.
             NODE_OPTIONS=--max-old-space-size=1536 npx --no-install next build
-            npm run db:migrate
+            CHAT_EXPECTED_DATABASE=oyunsanaa npm run db:migrate
 
             # Restart only after both steps succeed.
             pm2 restart oyunsanaa-chat || pm2 start npm --name "oyunsanaa-chat" -- run start
