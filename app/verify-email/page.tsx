@@ -4,13 +4,14 @@ import { verifyEmailByToken } from "@/lib/db/queries";
 export default async function VerifyEmailPage({
   searchParams,
 }: {
-  searchParams: { token?: string | string[] };
+  searchParams: Promise<{ token?: string | string[] }>;
 }) {
+  const { token: queryToken } = await searchParams;
   const token =
-    typeof searchParams.token === "string"
-      ? searchParams.token
-      : Array.isArray(searchParams.token)
-        ? searchParams.token[0]
+    typeof queryToken === "string"
+      ? queryToken
+      : Array.isArray(queryToken)
+        ? queryToken[0]
         : "";
 
   const result = token
